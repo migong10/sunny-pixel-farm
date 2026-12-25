@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>晴风小牧场 — 像素动画农场</title>
+  <title>晴风小牧场 — 像素动画工坊牧场</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="game-shell">
     <canvas id="game-canvas" aria-label="晴风小牧场游戏画面"></canvas>
 
-    <!-- Start Title Overlay (blends over live animated farm!) -->
+    <!-- Title Overlay -->
     <div id="title-overlay" class="title-overlay">
       <div class="title-card">
-        <div class="title-badge">像素动画风 · 治愈田园</div>
+        <div class="title-badge">像素动画风 · 工坊牧场</div>
         <h1 class="title-heading">晴风小牧场</h1>
-        <p class="title-sub">种一畦暖光作物，养几只圆滚小鸡与奶牛，在风吹草动里慢慢过日子。</p>
+        <p class="title-sub">无体力束缚的治愈牧场：摇铃召唤小鸡小牛、竹筒洒水灌溉、亲手料理甜品布丁、完成温暖订单。</p>
         <div class="title-actions">
           <button id="btn-start-game" class="wood-btn primary-btn" type="button">进入牧场</button>
           <button id="btn-continue-game" class="wood-btn" type="button" hidden>继续存档</button>
         </div>
-        <p class="title-controls">WASD / 方向键移动 · 空格 / E / 左键智能互动 · 1–7 切工具</p>
+        <p class="title-controls">WASD / 点击移动 · 空格 / E / 左键智能互动 · R 摇铃召唤 · 1–8 切工具</p>
       </div>
     </div>
 
@@ -35,75 +35,98 @@
               <span id="hud-season" class="tag-season">春</span>
             </div>
             <div class="status-line sub">
-              <span id="hud-time">06:00</span>
+              <span id="hud-time">07:00</span>
               <span id="hud-weather-text">晴朗</span>
             </div>
           </div>
         </div>
 
+        <div class="hud-pill" title="牧场等级与晴风徽章">
+          <span id="hud-badge-icon" class="pixel-icon-slot"></span>
+          <div class="status-text">
+            <strong id="hud-level">Lv.1</strong>
+            <span id="hud-badges" class="mini-label">徽章 0/3</span>
+          </div>
+        </div>
+
         <div class="hud-pill status-gold" title="牧场金币">
           <span id="hud-coin-icon" class="pixel-icon-slot"></span>
-          <strong id="hud-gold">120G</strong>
+          <strong id="hud-gold">160G</strong>
         </div>
 
-        <div class="hud-pill status-hay" title="干草库存（供鸡牛每日进食）">
+        <div class="hud-pill" title="干草库存">
           <span id="hud-hay-icon" class="pixel-icon-slot"></span>
-          <span class="mini-label">干草</span>
-          <strong id="hud-hay">8</strong>
-        </div>
-
-        <div class="hud-pill status-stamina" title="体力（睡觉或吃农产品恢复）">
-          <span class="mini-label">体力</span>
-          <div class="stamina-track">
-            <div id="hud-stamina-bar" class="stamina-fill" style="width: 100%"></div>
-          </div>
-          <strong id="hud-stamina-text">100</strong>
+          <strong id="hud-hay">10</strong>
         </div>
       </div>
 
       <div class="hud-cluster right">
-        <button id="btn-open-shop" class="hud-btn" type="button" title="牧场小卖部 (B)">小卖部</button>
-        <button id="btn-open-animals" class="hud-btn" type="button" title="鸡牛名册 (P)">牧场名册</button>
-        <button id="btn-open-journal" class="hud-btn" type="button" title="农场手账 (J)">
-          手账 <span id="journal-dot" class="notify-dot" hidden></span>
+        <button id="btn-bell" class="hud-btn active-toggle" type="button" title="摇牧场铜铃召唤所有小动物 (R)">摇铃召唤</button>
+        <button id="btn-open-orders" class="hud-btn" type="button" title="今日小食订单 (O)">
+          订单 <span id="orders-dot" class="notify-dot" hidden></span>
         </button>
-        <button id="btn-speed" class="hud-btn icon-btn" type="button" title="时间流速 1x / 2x">1x</button>
-        <button id="btn-pause" class="hud-btn" type="button" title="暂停时间">暂停</button>
+        <button id="btn-open-craft" class="hud-btn" type="button" title="牧场小工坊 (C)">
+          工坊 <span id="craft-dot" class="notify-dot" hidden></span>
+        </button>
+        <button id="btn-open-shop" class="hud-btn" type="button" title="晴风小卖部 (B)">小卖部</button>
+        <button id="btn-open-animals" class="hud-btn" type="button" title="牧场名册 (P)">名册</button>
+        <button id="btn-open-journal" class="hud-btn" type="button" title="图鉴与背包 (J)">图鉴</button>
+        <button id="btn-sleep" class="hud-btn" type="button" title="直接休息迎接明天">明天</button>
         <button id="btn-mute" class="hud-btn" type="button" title="声音开关">音效开</button>
-        <button id="btn-save" class="hud-btn" type="button" title="保存进度">存档</button>
       </div>
     </header>
 
-    <!-- Context Action Hint -->
     <div id="context-hint" class="context-hint" hidden></div>
-
-    <!-- Bottom Toast -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-    <!-- Bottom Hotbar -->
     <nav id="hud-hotbar" class="hud-hotbar" aria-label="快捷工具栏" hidden></nav>
 
-    <!-- Sleep / Dawn Fade Veil -->
     <div id="day-veil" class="day-veil" hidden>
       <div class="day-veil-text">
         <div id="veil-day-label" class="veil-day">第 2 天</div>
-        <div id="veil-sub-label" class="veil-sub">晨露微凉，牧场醒来了</div>
+        <div id="veil-sub-label" class="veil-sub">晚风轻轻吹，小鸡小牛都在做美梦…</div>
       </div>
     </div>
+
+    <!-- Modal: Daily Orders & Instant Sell -->
+    <dialog id="modal-orders" class="game-dialog" closedby="any" aria-labelledby="orders-title">
+      <div class="dialog-header">
+        <h2 id="orders-title">今日小食订单</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-orders" aria-label="关闭订单">×</button>
+      </div>
+      <div class="dialog-tabs" id="orders-tabs">
+        <button type="button" class="tab-btn active" data-tab="orders">今日委托</button>
+        <button type="button" class="tab-btn" data-tab="sell">现卖原料/料理</button>
+      </div>
+      <div class="dialog-body" id="orders-body"></div>
+    </dialog>
+
+    <!-- Modal: Animated Workshop Crafting -->
+    <dialog id="modal-craft" class="game-dialog" closedby="any" aria-labelledby="craft-title">
+      <div class="dialog-header">
+        <h2 id="craft-title">牧场小工坊</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-craft" aria-label="关闭工坊">×</button>
+      </div>
+      <div class="dialog-tabs" id="craft-tabs">
+        <button type="button" class="tab-btn active" data-tab="skillet">暖心小炉</button>
+        <button type="button" class="tab-btn" data-tab="churn">奶油摇桶</button>
+        <button type="button" class="tab-btn" data-tab="compost">奇趣堆肥</button>
+      </div>
+      <div class="dialog-body" id="craft-body"></div>
+    </dialog>
 
     <!-- Modal: Shop -->
     <dialog id="modal-shop" class="game-dialog" closedby="any" aria-labelledby="shop-title">
       <div class="dialog-header">
         <h2 id="shop-title">晴风小卖部</h2>
         <div class="dialog-header-right">
-          <span class="dialog-gold">持有：<strong id="shop-gold">120G</strong></span>
+          <span class="dialog-gold">持有：<strong id="shop-gold">160G</strong></span>
           <button type="button" class="close-btn" data-close-dialog="modal-shop" aria-label="关闭小卖部">×</button>
         </div>
       </div>
       <div class="dialog-tabs" id="shop-tabs">
         <button type="button" class="tab-btn active" data-tab="seeds">种子</button>
         <button type="button" class="tab-btn" data-tab="animals">领养牲畜</button>
-        <button type="button" class="tab-btn" data-tab="supplies">补给扩建</button>
+        <button type="button" class="tab-btn" data-tab="supplies">道具扩建</button>
         <button type="button" class="tab-btn" data-tab="decor">牧场装饰</button>
       </div>
       <div class="dialog-body" id="shop-body"></div>
@@ -118,34 +141,26 @@
       <div class="dialog-body" id="animals-body"></div>
     </dialog>
 
-    <!-- Modal: Farm Journal & Bag -->
+    <!-- Modal: Codex / Bag / Levels -->
     <dialog id="modal-journal" class="game-dialog" closedby="any" aria-labelledby="journal-title">
       <div class="dialog-header">
-        <h2 id="journal-title">农场小手账</h2>
-        <button type="button" class="close-btn" data-close-dialog="modal-journal" aria-label="关闭农场手账">×</button>
+        <h2 id="journal-title">风物图鉴与背包</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-journal" aria-label="关闭图鉴">×</button>
       </div>
       <div class="dialog-tabs" id="journal-tabs">
-        <button type="button" class="tab-btn active" data-tab="goals">牧场目标</button>
-        <button type="button" class="tab-btn" data-tab="bag">背包物品</button>
-        <button type="button" class="tab-btn" data-tab="settings">玩法与存档</button>
+        <button type="button" class="tab-btn active" data-tab="bag">背包</button>
+        <button type="button" class="tab-btn" data-tab="codex">风物图鉴</button>
+        <button type="button" class="tab-btn" data-tab="levels">牧场等级</button>
+        <button type="button" class="tab-btn" data-tab="settings">存档设置</button>
       </div>
       <div class="dialog-body" id="journal-body"></div>
     </dialog>
 
-    <!-- Modal: Shipping Box -->
-    <dialog id="modal-shipping" class="game-dialog" closedby="any" aria-labelledby="shipping-title">
-      <div class="dialog-header">
-        <h2 id="shipping-title">出货木箱</h2>
-        <button type="button" class="close-btn" data-close-dialog="modal-shipping" aria-label="关闭出货木箱">×</button>
-      </div>
-      <div class="dialog-body" id="shipping-body"></div>
-    </dialog>
-
-    <!-- Modal: Day Summary -->
+    <!-- Modal: Dawn Summary -->
     <dialog id="modal-summary" class="game-dialog" closedby="any" aria-labelledby="summary-title">
       <div class="dialog-header">
-        <h2 id="summary-title">昨日结算账单</h2>
-        <button type="button" class="close-btn" data-close-dialog="modal-summary" aria-label="关闭账单">×</button>
+        <h2 id="summary-title">清晨牧场简报</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-summary" aria-label="关闭简报">×</button>
       </div>
       <div class="dialog-body" id="summary-body"></div>
       <div class="dialog-footer">
