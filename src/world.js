@@ -3,6 +3,7 @@
   const {
     TILE, MAP_W, MAP_H, CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES,
     ANIMALS, FARM_LEVELS, ORDER_TEMPLATES, QUALITY_MULT, SEASONS,
+    WIND_PAGES, CHAPTERS, BOTTLES,
     BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY,
   } = FG.CONST;
 
@@ -14,7 +15,7 @@
 
   function pickVariant(kind, boostRare = false) {
     const list = ANIMALS[kind].variants;
-    const weights = list.map((v, i) => (boostRare && i === list.length - 1 ? v.weight * 2 : v.weight));
+    const weights = list.map((v, i) => (boostRare && i === list.length - 1 ? v.weight * 2.2 : v.weight));
     const total = weights.reduce((s, w) => s + w, 0);
     let r = Math.random() * total;
     for (let i = 0; i < list.length; i++) {
@@ -30,27 +31,62 @@
   }
 
   function getFarmLevel(badges) {
-    let current = FARM_LEVELS[0];
-    for (const lv of FARM_LEVELS) {
-      if (badges >= lv.badges) current = lv;
-    }
-    return current;
+    let cur = FARM_LEVELS[0];
+    for (const lv of FARM_LEVELS) if (badges >= lv.badges) cur = lv;
+    return cur;
   }
 
   function getNextLevel(badges) {
     return FARM_LEVELS.find((lv) => lv.badges > badges) || null;
   }
 
+  function isMarketDay(state) {
+    return state.day % 7 === 0;
+  }
+
+  function hasAdultCow(state) {
+    return state.animals.some((a) => a.kind === 'cow' && a.stage === 'adult');
+  }
+
+  function generateCreekSpots() {
+    const spots = [
+      { x: 14, y: 18 }, { x: 18, y: 18 }, { x: 13, y: 19 }, { x: 19, y: 19 }, { x: 11, y: 19 },
+    ];
+    // Pick 2 distinct spots each day
+    const pool = [...spots];
+    const out = [];
+    for (let i = 0; i < 2; i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      const s = pool.splice(idx, 1)[0];
+      out.push({ uid: `ck_${i}_${Date.now()}`, x: s.x, y: s.y, caught: false, isBottle: i === 0 && Math.random() < 0.72 });
+    }
+    return out;
+  }
+
+  function rollHotItems() {
+    const pool = ['bread', 'egg_toast', 'cheese', 'berry_shake', 'pudding', 'strawberry', 'sunflower', 'carrot', 'golden_egg', 'golden_milk', 'shell'];
+    const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    const b = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    return [a, b];
+  }
+
   function generateOrders(state, count = 3) {
     const lv = getFarmLevel(state.badges).level;
-    const pool = ORDER_TEMPLATES.filter((t) => t.minLv <= lv);
+    const adultCow = hasAdultCow(state);
+    const hasFish = (state.stats?.fished || 0) >= 1;
+    const pool = ORDER_TEMPLATES.filter((t) => {
+      if (t.minLv > lv) return false;
+      if (t.req.includes('adultCow') && !adultCow) return false;
+      if (t.req.includes('fish') && !hasFish) return false;
+      return true;
+    });
     const picked = [];
-    const usedCustomers = new Set();
+    const used = new Set();
     for (let i = 0; i < count; i++) {
-      const avail = pool.filter((t) => !usedCustomers.has(t.customer));
+      const avail = pool.filter((t) => !used.has(t.customer));
       const src = avail.length > 0 ? avail : pool;
       const tmpl = src[Math.floor(Math.random() * src.length)];
-      usedCustomers.add(tmpl.customer);
+      used.add(tmpl.customer);
       const bonusPct = lv >= 3 ? 1.15 : 1.0;
       picked.push({
         uid: `ord_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
@@ -73,7 +109,7 @@
         row.push({
           type: 'grass',
           variant: hash2(x, y) % 100 < 12 ? 3 : (hash2(x + 7, y + 3) % 3),
-          soil: 0, // 0=none, 1=tilled, 2=watered
+          soil: 0,
           emptyTilledDays: 0,
           fertilized: false,
           wildGrass: false,
@@ -86,22 +122,19 @@
 
     const paintDirt = (x1, y1, x2, y2) => {
       for (let y = y1; y <= y2; y++) {
-        for (let x = x1; x <= x2; x++) {
-          if (tiles[y]?.[x]) tiles[y][x].type = 'dirt';
-        }
+        for (let x = x1; x <= x2; x++) if (tiles[y]?.[x]) tiles[y][x].type = 'dirt';
       }
     };
-
-    // Scenic dirt paths linking cottage, order board, farm, workshop yard, bell, pasture & shop
     paintDirt(5, 6, 10, 8);
     paintDirt(8, 7, 22, 7);
+    paintDirt(14, 5, 16, 7); // windmill plaza apron
     paintDirt(15, 7, 17, 18);
-    paintDirt(11, 11, 15, 15); // cozy workshop plaza!
+    paintDirt(11, 11, 15, 13);
     paintDirt(16, 17, 27, 18);
     paintDirt(22, 5, 23, 7);
     paintDirt(28, 6, 30, 7);
 
-    // Gentle winding creek along southern edge
+    // Winding southern creek
     for (let x = 0; x < MAP_W; x++) {
       const shift = Math.sin(x * 0.25) > 0.35 ? -1 : 0;
       const wy = 19 + shift;
@@ -110,17 +143,13 @@
       }
     }
     for (let y = 18; y <= 20; y++) {
-      for (let x = 1; x <= 4; x++) {
-        if (tiles[y]?.[x]) tiles[y][x].type = 'water';
-      }
+      for (let x = 1; x <= 4; x++) if (tiles[y]?.[x]) tiles[y][x].type = 'water';
     }
     for (let y = 18; y <= 21; y++) {
-      for (let x = 15; x <= 17; x++) {
-        if (tiles[y]?.[x]?.type === 'water') tiles[y][x].type = 'bridge';
-      }
+      for (let x = 15; x <= 17; x++) if (tiles[y]?.[x]?.type === 'water') tiles[y][x].type = 'bridge';
     }
 
-    // Pasture fences with wide open gate
+    // Pasture fence with wide North (y=7..8) & South (x=22..24) gates
     for (let x = PASTURE.x; x < PASTURE.x + PASTURE.w; x++) {
       if (x < 22 || x > 24) tiles[PASTURE.y + PASTURE.h][x].fence = true;
     }
@@ -128,25 +157,20 @@
       if (y !== 7 && y !== 8) tiles[y][PASTURE.x - 1].fence = true;
     }
 
-    // Starter cozy irrigated garden bed around a spinning bamboo sprinkler!
+    // Starter 3x3 irrigated garden bed around spinning bamboo sprinkler
     for (let x = 4; x <= 6; x++) {
       for (let y = 10; y <= 12; y++) {
-        if (!(x === 5 && y === 11)) {
-          tiles[y][x].soil = 2; // already watered by the sprinkler!
-        }
+        if (!(x === 5 && y === 11)) tiles[y][x].soil = 2;
       }
     }
-    // Immediate joy on Day 1: 1 mature radish + 1 mature wheat + 2 sprouts!
     tiles[10][4].crop = { id: 'radish', days: 2, qualityBoost: 0, harvestsLeft: 1 };
     tiles[10][5].crop = { id: 'radish', days: 1, qualityBoost: 0, harvestsLeft: 1 };
     tiles[10][6].crop = { id: 'wheat', days: 3, qualityBoost: 0, harvestsLeft: 1 };
     tiles[12][4].crop = { id: 'carrot', days: 1, qualityBoost: 0, harvestsLeft: 1 };
 
-    // Lush wild grass patches
     const wildSpots = [
       [19, 8], [20, 8], [21, 9], [22, 10], [23, 9], [24, 11], [26, 8], [27, 9], [28, 10], [29, 8], [30, 10], [25, 11],
-      [18, 14], [19, 15], [20, 14], [21, 15], [22, 14],
-      [1, 11], [1, 14], [10, 17], [11, 17], [12, 17],
+      [18, 14], [19, 15], [20, 14], [21, 15], [22, 14], [1, 11], [1, 14], [10, 17], [11, 17], [12, 17],
     ];
     for (const [x, y] of wildSpots) {
       if (tiles[y]?.[x] && tiles[y][x].type === 'grass' && tiles[y][x].soil === 0 && !tiles[y][x].fence) {
@@ -154,78 +178,41 @@
       }
     }
 
+    // Perimeter trees (clear of windmill!)
     const trees = [
-      { x: 0, y: 2, s: 0 }, { x: 12, y: 2, s: 1 }, { x: 14, y: 1, s: 0 }, { x: 16, y: 3, s: 1 },
+      { x: 0, y: 2, s: 0 }, { x: 10, y: 1, s: 1 }, { x: 17, y: 1, s: 0 },
       { x: 0, y: 15, s: 1 }, { x: 32, y: 7, s: 0 }, { x: 32, y: 13, s: 1 },
-      { x: 30, y: 16, s: 0 }, { x: 20, y: 16, s: 1 }, { x: 6, y: 17, s: 0 }, { x: 12, y: 4, s: 1 },
+      { x: 30, y: 16, s: 0 }, { x: 20, y: 16, s: 1 }, { x: 6, y: 17, s: 0 },
     ];
 
     const decors = [
       { id: 'flower_bed', x: 8, y: 8 },
-      { id: 'hay_bale', x: 26, y: 7 },
+      { id: 'hay_bale', x: 29, y: 7 },
       { id: 'lantern', x: 14, y: 10 },
       { id: 'lantern', x: 19, y: 12 },
     ];
 
     const starterAnimals = [
       {
-        uid: 'a_1',
-        kind: 'chicken',
-        name: '团子',
-        variant: 'white',
-        personality: 'clingy',
-        stage: 'adult',
-        ageDays: 3,
-        friendship: 36,
-        mood: 88,
-        fedToday: true,
-        pettedToday: false,
-        snackToday: false,
-        productReady: false,
-        fertCounter: 0,
-        curiousTimer: 16,
-        singTimer: 14,
-        x: 22.5 * TILE,
-        y: 9.0 * TILE,
-        facing: -1,
-        state: 'idle',
-        stateTimer: 1.2,
-        targetX: 0,
-        targetY: 0,
-        animTimer: 0,
-        bounce: 0,
+        uid: 'a_1', kind: 'chicken', name: '团子', variant: 'white', personality: 'clingy',
+        stage: 'adult', ageDays: 3, friendship: 36, mood: 88,
+        fedToday: true, pettedToday: false, snackToday: false, productReady: false,
+        fertCounter: 0, curiousTimer: 16, singTimer: 14,
+        x: 22.5 * TILE, y: 9.0 * TILE, facing: -1, state: 'idle', stateTimer: 1.2,
+        targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 0,
       },
       {
-        uid: 'a_2',
-        kind: 'chicken',
-        name: '布丁',
-        variant: 'cream',
-        personality: 'singer',
-        stage: 'baby',
-        ageDays: 1,
-        friendship: 24,
-        mood: 85,
-        fedToday: true,
-        pettedToday: false,
-        snackToday: false,
-        productReady: false,
-        fertCounter: 0,
-        curiousTimer: 18,
-        singTimer: 8,
-        x: 24.0 * TILE,
-        y: 9.8 * TILE,
-        facing: 1,
-        state: 'idle',
-        stateTimer: 1.8,
-        targetX: 0,
-        targetY: 0,
-        animTimer: 0,
-        bounce: 0,
+        uid: 'a_2', kind: 'chicken', name: '布丁', variant: 'cream', personality: 'singer',
+        stage: 'baby', ageDays: 1, friendship: 24, mood: 85,
+        fedToday: true, pettedToday: false, snackToday: false, productReady: false,
+        fertCounter: 0, curiousTimer: 18, singTimer: 8,
+        x: 24.0 * TILE, y: 9.8 * TILE, facing: 1, state: 'idle', stateTimer: 1.8,
+        targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 0,
       },
     ];
 
     const state = {
-      version: 2,
+      version: 3,
       day: 1,
       seasonIdx: 0,
       minuteOfDay: 7 * 60,
@@ -233,40 +220,39 @@
       gold: 160,
       badges: 0,
       hay: 10,
-      upgrades: {
-        coopLevel: 1,
-        barnLevel: 1,
-      },
+      preferNormal: true,
+      upgrades: { coopLevel: 1, barnLevel: 1 },
       selectedSlot: 0,
       activeSeed: 'radish',
-      seeds: {
-        radish: 5,
-        wheat: 3,
-        carrot: 2,
-        tomato: 0,
-        strawberry: 1,
-        sunflower: 0,
-      },
+      seeds: { radish: 5, wheat: 3, carrot: 2, tomato: 0, strawberry: 1, sunflower: 0 },
       sprinklerInventory: 0,
-      sprinklers: [{ x: 5, y: 11 }], // Starter bamboo windmill sprinkler!
-      incubator: {
-        active: false,
-        daysLeft: 0,
-      },
+      sprinklers: [{ x: 5, y: 11 }],
+      decorInventory: {}, // { flower_bed: 0, ... }
+      incubator: { active: false, daysLeft: 0 },
+      calfNest: { active: false, daysLeft: 0 },
+      eggBasket: [], // [{ kind, quality, count }] overflow safety!
       stations: {
         skillet: { recipeId: null, elapsed: 0, duration: 0, ready: null },
         churn: { recipeId: null, elapsed: 0, duration: 0, ready: null },
         compost: { recipeId: null, elapsed: 0, duration: 0, ready: null },
       },
       bellSwingTimer: 0,
-      bag: [
-        { id: 'wheat', quality: 0, count: 1 },
-      ],
+      buffs: { speed: 0, bond: 0, luck: 0 }, // seconds remaining
+      bag: [{ id: 'wheat', quality: 0, count: 1 }, { id: 'fertilizer', quality: 0, count: 2 }],
       orders: [],
+      ordersRefreshUsedToday: false,
+      ordersClearBonusClaimed: false,
       ordersCompleted: 0,
+      marketHotItems: rollHotItems(),
+      marketGoldEarned: 0,
+      creekSpots: generateCreekSpots(),
+      bottlesRead: [],
+      windPages: [], // ['page_1', ...]
+      chaptersDone: {},
+      pendingStoryQueue: ['prologue'],
       discovered: {
         crops: {},
-        items: { wheat: true },
+        items: { wheat: true, fertilizer: true },
         coats: { chicken_white: true, chicken_cream: true },
         personalities: { clingy: true, singer: true },
       },
@@ -277,6 +263,8 @@
         milked: 0,
         cooked: 0,
         hatched: 0,
+        fished: 0,
+        goldCropsHarvested: 0,
         ordersDone: 0,
       },
       nextAnimalNum: 3,
@@ -284,37 +272,19 @@
       trees,
       decors,
       animals: starterAnimals,
-      groundItems: [
-        {
-          uid: 'g_starter_egg',
-          kind: 'egg',
-          quality: 0,
-          x: 21.6 * TILE,
-          y: 6.8 * TILE,
-          bobPhase: 0.4,
-        },
-      ],
+      groundItems: [{ uid: 'g_starter_egg', kind: 'egg', quality: 0, x: 21.6 * TILE, y: 6.8 * TILE, bobPhase: 0.4 }],
       player: {
-        x: 7.5 * TILE,
-        y: 8.5 * TILE,
-        dir: 0,
-        moving: false,
-        step: 0,
-        animTimer: 0,
-        actionTimer: 0,
-        actionKind: '',
-        targetTile: null,
-        pendingClick: null,
-        bounce: 0,
+        x: 7.5 * TILE, y: 8.5 * TILE, dir: 0,
+        moving: false, step: 0, animTimer: 0, actionTimer: 0,
+        path: [], pendingClick: null, bounce: 0,
       },
     };
-
     state.orders = generateOrders(state, 3);
     return state;
   }
 
   function recordDiscovery(state, kind, key) {
-    if (!state.discovered) return false;
+    if (!state.discovered) state.discovered = {};
     if (!state.discovered[kind]) state.discovered[kind] = {};
     if (state.discovered[kind][key]) return false;
     state.discovered[kind][key] = true;
@@ -324,64 +294,119 @@
   function isBlocked(state, tx, ty, forAnimal = false) {
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
     const tile = state.tiles[ty][tx];
-    if (tile.type === 'water') return true;
-    if (tile.fence) return true;
+    if (tile.type === 'water' || tile.fence) return true;
 
     for (const [key, b] of Object.entries(BUILDINGS)) {
+      if (key === 'marketCart' && !isMarketDay(state)) continue;
       if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) {
-        if (forAnimal && key === 'incubator') continue;
+        if (forAnimal && (key === 'incubator' || key === 'eggBasket' || key === 'calfNest')) continue;
         return true;
       }
     }
     for (const st of Object.values(STATIONS)) {
       if (tx === st.x && ty === st.y) return true;
     }
+    if (!forAnimal) {
+      for (const sp of state.sprinklers) {
+        if (tx === sp.x && ty === sp.y) return false; // walkable around edge
+      }
+    }
     for (const tr of state.trees) {
       if (tx === tr.x + 1 && ty === tr.y + 2) return true;
     }
     for (const d of state.decors) {
-      if (d.id === 'hay_bale' && tx === d.x && ty === d.y) return true;
+      if ((d.id === 'hay_bale' || d.id === 'bench') && tx === d.x && ty === d.y) return true;
     }
     return false;
   }
 
+  // Fast grid A* pathfinder (handles fences, gates, bell post, trees, stations!)
+  function findPath(state, sx, sy, gx, gy, forAnimal = false, allowGoalBlocked = true) {
+    sx = Math.max(0, Math.min(MAP_W - 1, sx));
+    sy = Math.max(0, Math.min(MAP_H - 1, sy));
+    gx = Math.max(0, Math.min(MAP_W - 1, gx));
+    gy = Math.max(0, Math.min(MAP_H - 1, gy));
+    if (sx === gx && sy === gy) return [];
+
+    const key = (x, y) => y * MAP_W + x;
+    const open = [{ x: sx, y: sy, g: 0, f: Math.abs(gx - sx) + Math.abs(gy - sy) }];
+    const came = new Map();
+    const gScore = new Map([[key(sx, sy), 0]]);
+    const closed = new Set();
+    let bestClose = { x: sx, y: sy, dist: Math.abs(gx - sx) + Math.abs(gy - sy) };
+    let iters = 0;
+
+    while (open.length > 0 && iters++ < 600) {
+      open.sort((a, b) => a.f - b.f);
+      const cur = open.shift();
+      const ck = key(cur.x, cur.y);
+      if (closed.has(ck)) continue;
+      closed.add(ck);
+
+      const dGoal = Math.abs(gx - cur.x) + Math.abs(gy - cur.y);
+      if (dGoal < bestClose.dist) bestClose = { x: cur.x, y: cur.y, dist: dGoal };
+      if ((cur.x === gx && cur.y === gy) || (allowGoalBlocked && dGoal === 1 && isBlocked(state, gx, gy, forAnimal))) {
+        const path = [];
+        let k = ck;
+        let cx = cur.x; let cy = cur.y;
+        while (k !== key(sx, sy)) {
+          path.push({ x: cx, y: cy });
+          const p = came.get(k);
+          if (!p) break;
+          cx = p.x; cy = p.y; k = key(cx, cy);
+        }
+        return path.reverse();
+      }
+
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cur.x + dx; const ny = cur.y + dy;
+        const nk = key(nx, ny);
+        if (closed.has(nk)) continue;
+        if (isBlocked(state, nx, ny, forAnimal) && !(nx === gx && ny === gy && !allowGoalBlocked)) continue;
+        if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+        if (isBlocked(state, nx, ny, forAnimal)) continue;
+        const ng = cur.g + 1;
+        if (ng < (gScore.get(nk) ?? 1e9)) {
+          gScore.set(nk, ng);
+          came.set(nk, { x: cur.x, y: cur.y });
+          open.push({ x: nx, y: ny, g: ng, f: ng + Math.abs(gx - nx) + Math.abs(gy - ny) });
+        }
+      }
+    }
+
+    // Fallback to closest reachable tile
+    const path = [];
+    let k = key(bestClose.x, bestClose.y);
+    let cx = bestClose.x; let cy = bestClose.y;
+    while (came.has(k) && k !== key(sx, sy)) {
+      path.push({ x: cx, y: cy });
+      const p = came.get(k);
+      cx = p.x; cy = p.y; k = key(cx, cy);
+    }
+    return path.reverse();
+  }
+
   function getDirtMask(state, tx, ty) {
     let m = 0;
-    const ok = (x, y) => {
-      const t = state.tiles[y]?.[x];
-      return t && (t.type === 'dirt' || t.type === 'bridge');
-    };
-    if (ok(tx, ty - 1)) m |= 1;
-    if (ok(tx + 1, ty)) m |= 2;
-    if (ok(tx, ty + 1)) m |= 4;
-    if (ok(tx - 1, ty)) m |= 8;
+    const ok = (x, y) => { const t = state.tiles[y]?.[x]; return t && (t.type === 'dirt' || t.type === 'bridge'); };
+    if (ok(tx, ty - 1)) m |= 1; if (ok(tx + 1, ty)) m |= 2; if (ok(tx, ty + 1)) m |= 4; if (ok(tx - 1, ty)) m |= 8;
     return m;
   }
-
   function getSoilMask(state, tx, ty) {
     let m = 0;
-    const ok = (x, y) => {
-      const t = state.tiles[y]?.[x];
-      return t && t.soil > 0;
-    };
-    if (ok(tx, ty - 1)) m |= 1;
-    if (ok(tx + 1, ty)) m |= 2;
-    if (ok(tx, ty + 1)) m |= 4;
-    if (ok(tx - 1, ty)) m |= 8;
+    const ok = (x, y) => { const t = state.tiles[y]?.[x]; return t && t.soil > 0; };
+    if (ok(tx, ty - 1)) m |= 1; if (ok(tx + 1, ty)) m |= 2; if (ok(tx, ty + 1)) m |= 4; if (ok(tx - 1, ty)) m |= 8;
+    return m;
+  }
+  function getFenceMask(state, tx, ty) {
+    let m = 0;
+    const ok = (x, y) => { const t = state.tiles[y]?.[x]; return t && t.fence; };
+    if (ok(tx, ty - 1)) m |= 1; if (ok(tx + 1, ty)) m |= 2; if (ok(tx, ty + 1)) m |= 4; if (ok(tx - 1, ty)) m |= 8;
     return m;
   }
 
-  function getFenceMask(state, tx, ty) {
-    let m = 0;
-    const ok = (x, y) => {
-      const t = state.tiles[y]?.[x];
-      return t && t.fence;
-    };
-    if (ok(tx, ty - 1)) m |= 1;
-    if (ok(tx + 1, ty)) m |= 2;
-    if (ok(tx, ty + 1)) m |= 4;
-    if (ok(tx - 1, ty)) m |= 8;
-    return m;
+  function isSprinklerCovered(state, tx, ty) {
+    return state.sprinklers.some((s) => Math.abs(s.x - tx) <= 1 && Math.abs(s.y - ty) <= 1);
   }
 
   function addBagItem(state, id, quality = 0, count = 1) {
@@ -400,28 +425,53 @@
     return true;
   }
 
-  function consumeAnyQuality(state, id, count) {
-    if (id === 'hay') {
-      if (state.hay < count) return false;
-      state.hay -= count;
-      return true;
-    }
-    if (getBagCount(state, id) < count) return false;
-    let left = count;
-    for (let q = 0; q <= 2 && left > 0; q++) {
-      const row = state.bag.find((b) => b.id === id && b.quality === q);
-      if (!row) continue;
-      const take = Math.min(left, row.count);
-      row.count -= take;
-      left -= take;
-      if (row.count <= 0) state.bag = state.bag.filter((b) => b !== row);
-    }
-    return left === 0;
-  }
-
-  function getBagCount(state, id) {
+  function getExactBagCount(state, id) {
     if (id === 'hay') return state.hay;
     return state.bag.filter((b) => b.id === id).reduce((s, b) => s + b.count, 0);
+  }
+
+  // Upward-compatible count: golden_egg counts as egg, golden_milk counts as milk!
+  function getBagCount(state, id, allowGoldenAlias = true) {
+    if (id === 'hay') return state.hay;
+    let total = getExactBagCount(state, id);
+    if (allowGoldenAlias && id === 'egg') total += getExactBagCount(state, 'golden_egg');
+    if (allowGoldenAlias && id === 'milk') total += getExactBagCount(state, 'golden_milk');
+    return total;
+  }
+
+  // Returns { ok, usedGolden }
+  function consumeIngredient(state, id, count, allowGoldenAlias = true) {
+    if (id === 'hay') {
+      if (state.hay < count) return { ok: false, usedGolden: false };
+      state.hay -= count;
+      return { ok: true, usedGolden: false };
+    }
+    if (getBagCount(state, id, allowGoldenAlias) < count) return { ok: false, usedGolden: false };
+    let left = count;
+    let usedGolden = false;
+
+    const orderIds = [id];
+    if (allowGoldenAlias && id === 'egg') {
+      if (state.preferNormal) orderIds.push('golden_egg');
+      else orderIds.unshift('golden_egg');
+    }
+    if (allowGoldenAlias && id === 'milk') {
+      if (state.preferNormal) orderIds.push('golden_milk');
+      else orderIds.unshift('golden_milk');
+    }
+
+    for (const tid of orderIds) {
+      for (let q = 0; q <= 2 && left > 0; q++) {
+        const row = state.bag.find((b) => b.id === tid && b.quality === q);
+        if (!row) continue;
+        const take = Math.min(left, row.count);
+        row.count -= take;
+        left -= take;
+        if (tid === 'golden_egg' || tid === 'golden_milk' || q === 2) usedGolden = true;
+        if (row.count <= 0) state.bag = state.bag.filter((b) => b !== row);
+      }
+    }
+    return { ok: left === 0, usedGolden };
   }
 
   function addBadges(state, amount, ui) {
@@ -443,39 +493,20 @@
   function spawnAnimal(state, kind, options = {}) {
     const def = ANIMALS[kind];
     const lv = getFarmLevel(state.badges).level;
-    const variant = options.variant || pickVariant(kind, lv >= 4);
+    const variant = options.variant || pickVariant(kind, lv >= 4 || options.boostRare);
     const personality = options.personality || pickPersonality();
-    const usedNames = new Set(state.animals.map((a) => a.name));
-    const name = options.name || def.defaultNames.find((n) => !usedNames.has(n)) || `${def.name}${state.nextAnimalNum}`;
-    const spawnX = options.x !== undefined ? options.x : (kind === 'chicken' ? (22 + Math.random() * 2) * TILE : (28 + Math.random() * 2.5) * TILE);
-    const spawnY = options.y !== undefined ? options.y : (kind === 'chicken' ? (7.5 + Math.random() * 2) * TILE : (8 + Math.random() * 2.5) * TILE);
-
+    const used = new Set(state.animals.map((a) => a.name));
+    const name = options.name || def.defaultNames.find((n) => !used.has(n)) || `${def.name}${state.nextAnimalNum}`;
     const a = {
       uid: `a_${state.nextAnimalNum++}`,
-      kind,
-      name,
-      variant,
-      personality,
-      stage: 'baby',
-      ageDays: 0,
-      friendship: 22,
-      mood: 88,
-      fedToday: true,
-      pettedToday: false,
-      snackToday: false,
-      productReady: false,
-      fertCounter: 0,
-      curiousTimer: 12 + Math.random() * 12,
-      singTimer: 10 + Math.random() * 10,
-      x: spawnX,
-      y: spawnY,
+      kind, name, variant, personality,
+      stage: 'baby', ageDays: 0, friendship: 22, mood: 88,
+      fedToday: true, pettedToday: false, snackToday: false, productReady: false,
+      fertCounter: 0, curiousTimer: 12 + Math.random() * 12, singTimer: 10 + Math.random() * 10,
+      x: options.x !== undefined ? options.x : (kind === 'chicken' ? (22 + Math.random() * 2) * TILE : (28 + Math.random() * 2.5) * TILE),
+      y: options.y !== undefined ? options.y : (kind === 'chicken' ? (7.5 + Math.random() * 2) * TILE : (8 + Math.random() * 2.5) * TILE),
       facing: Math.random() < 0.5 ? -1 : 1,
-      state: 'happy',
-      stateTimer: 1.5,
-      targetX: spawnX,
-      targetY: spawnY,
-      animTimer: 0,
-      bounce: 1,
+      state: 'happy', stateTimer: 1.5, targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 1,
     };
     state.animals.push(a);
     recordDiscovery(state, 'coats', `${kind}_${variant}`);
@@ -485,78 +516,142 @@
 
   function adoptAnimal(state, kind) {
     const def = ANIMALS[kind];
-    if (!def) return { ok: false, msg: '未知牲畜' };
+    const activeNest = kind === 'chicken' ? (state.incubator.active ? 1 : 0) : (state.calfNest.active ? 1 : 0);
     const current = state.animals.filter((a) => a.kind === kind).length;
     const cap = animalCap(state, kind);
-    if (current >= cap) {
-      return { ok: false, msg: `${kind === 'chicken' ? '鸡舍' : '牛棚'}已满 (${current}/${cap})，先扩建或升级牧场吧！` };
+    if (current + activeNest >= cap) {
+      return { ok: false, msg: `${kind === 'chicken' ? '鸡舍' : '牛棚'}住满啦 (${current}/${cap})，可扩建或找团长温柔托付～` };
     }
-    if (state.gold < def.price) {
-      return { ok: false, msg: `金币不足，需要 ${def.price}G` };
-    }
+    if (state.gold < def.price) return { ok: false, msg: `金币不足，需要 ${def.price}G` };
     state.gold -= def.price;
     const a = spawnAnimal(state, kind);
-    const varLabel = def.variants.find((v) => v.id === a.variant)?.label || '';
+    const vLabel = def.variants.find((v) => v.id === a.variant)?.label || '';
     const pLabel = PERSONALITIES[a.personality]?.name || '';
-    return { ok: true, animal: a, msg: `迎来新伙伴「${a.name}」（${varLabel} · ${pLabel}）！` };
+    return { ok: true, animal: a, msg: `迎来新伙伴「${a.name}」（${vLabel} · ${pLabel}）！` };
+  }
+
+  function rehomeAnimal(state, uid) {
+    const idx = state.animals.findIndex((a) => a.uid === uid);
+    if (idx === -1) return { ok: false, msg: '找不到该伙伴' };
+    if (state.animals.length <= 1) return { ok: false, msg: '至少留一只小伙伴陪你嘛～' };
+    const a = state.animals.splice(idx, 1)[0];
+    const refund = Math.round(ANIMALS[a.kind].price * 0.6);
+    state.gold += refund;
+    return { ok: true, name: a.name, refund };
   }
 
   function startRecipe(state, recipeId) {
     const r = RECIPES.find((x) => x.id === recipeId);
     if (!r) return { ok: false, msg: '配方不存在' };
     const st = state.stations[r.station];
-    if (st.recipeId || st.ready) return { ok: false, msg: '工坊正在忙碌或有成品待领取！' };
-    if (getFarmLevel(state.badges).level < r.unlockLevel) {
-      return { ok: false, msg: `需要牧场达到 Lv.${r.unlockLevel}` };
-    }
+    if (st.recipeId || st.ready) return { ok: false, msg: '工坊忙碌或有成品待领取！' };
+    if (getFarmLevel(state.badges).level < r.unlockLevel) return { ok: false, msg: `需要牧场 Lv.${r.unlockLevel}` };
     for (const [id, need] of Object.entries(r.inputs)) {
-      if (getBagCount(state, id) < need) {
-        return { ok: false, msg: `材料不足：${ITEMS[id]?.name || id} ×${need}` };
-      }
+      if (getBagCount(state, id, true) < need) return { ok: false, msg: `材料不足：${ITEMS[id]?.name || id} ×${need}` };
     }
+    let anyGold = false;
     for (const [id, need] of Object.entries(r.inputs)) {
-      consumeAnyQuality(state, id, need);
+      const res = consumeIngredient(state, id, need, true);
+      if (res.usedGolden) anyGold = true;
     }
     st.recipeId = r.id;
     st.elapsed = 0;
     st.duration = r.duration;
+    st.quality = anyGold ? 2 : 0; // Golden egg/milk makes STAR dishes!
     st.ready = null;
-    return { ok: true, recipe: r };
+    return { ok: true, recipe: r, usedGolden: anyGold };
   }
 
   function collectStation(state, stationId) {
     const st = state.stations[stationId];
     if (!st || !st.ready) return null;
-    const { itemId, count } = st.ready;
-    addBagItem(state, itemId, 0, count);
+    const { itemId, count, quality } = st.ready;
+    addBagItem(state, itemId, quality || 0, count);
     state.stats.cooked += count;
-    st.ready = null;
-    st.recipeId = null;
-    st.elapsed = 0;
-    st.duration = 0;
-    return { itemId, count };
+    st.ready = null; st.recipeId = null; st.elapsed = 0; st.duration = 0; st.quality = 0;
+    return { itemId, count, quality: quality || 0 };
   }
 
   function canCompleteOrder(state, order) {
     if (!order || order.done) return false;
-    return Object.entries(order.items).every(([id, need]) => getBagCount(state, id) >= need);
+    return Object.entries(order.items).every(([id, need]) => getBagCount(state, id, true) >= need);
   }
 
   function deliverOrder(state, orderUid, ui) {
     const order = state.orders.find((o) => o.uid === orderUid);
     if (!canCompleteOrder(state, order)) return { ok: false, msg: '材料还没凑齐哦！' };
+    let usedGolden = false;
     for (const [id, need] of Object.entries(order.items)) {
-      consumeAnyQuality(state, id, need);
+      const res = consumeIngredient(state, id, need, true);
+      if (res.usedGolden) usedGolden = true;
     }
     order.done = true;
-    state.gold += order.gold;
+    const finalGold = usedGolden ? Math.round(order.gold * 1.5) : order.gold;
+    state.gold += finalGold;
     state.ordersCompleted += 1;
     state.stats.ordersDone += 1;
-    if (order.bonusSeed) {
-      state.seeds[order.bonusSeed] = (state.seeds[order.bonusSeed] || 0) + 1;
-    }
+    if (order.bonusSeed) state.seeds[order.bonusSeed] = (state.seeds[order.bonusSeed] || 0) + 1;
     addBadges(state, order.badges, ui);
-    return { ok: true, order };
+
+    // All 3 orders cleared bonus!
+    let allClearBonus = false;
+    if (!state.ordersClearBonusClaimed && state.orders.every((o) => o.done)) {
+      state.ordersClearBonusClaimed = true;
+      state.gold += 60;
+      addBadges(state, 1, ui);
+      allClearBonus = true;
+    }
+    checkStoryProgress(state, ui);
+    return { ok: true, order, finalGold, usedGolden, allClearBonus };
+  }
+
+  function grantWindPage(state, pageId, ui) {
+    if (state.windPages.includes(pageId)) return false;
+    state.windPages.push(pageId);
+    const p = WIND_PAGES.find((x) => x.id === pageId);
+    FG.audio.pageFound();
+    ui?.toast?.(`📜 找到《风物谱》第 ${p.num} 页「${p.title}」！(${state.windPages.length}/7)`);
+    return true;
+  }
+
+  function queueChapter(state, chId) {
+    if (state.chaptersDone[chId]) return false;
+    if (state.pendingStoryQueue.includes(chId)) return false;
+    state.chaptersDone[chId] = true;
+    state.pendingStoryQueue.push(chId);
+    return true;
+  }
+
+  function checkStoryProgress(state, ui) {
+    // 7 deterministic Wind Pages
+    const cropsFound = Object.keys(state.discovered.crops || {}).length;
+    if (cropsFound >= 3) grantWindPage(state, 'page_1', ui);
+    if (state.stats.ordersDone >= 3) grantWindPage(state, 'page_2', ui);
+    if (state.stats.hatched >= 1) grantWindPage(state, 'page_3', ui);
+    if (state.stats.milked >= 1 && state.animals.some((a) => a.kind === 'cow' && a.friendship >= 60)) {
+      grantWindPage(state, 'page_4', ui);
+    }
+    if (state.stats.fished >= 3) grantWindPage(state, 'page_5', ui);
+    if ((state.stats.goldCropsHarvested || 0) >= 2) grantWindPage(state, 'page_6', ui);
+    if (state.marketGoldEarned >= 260 && state.animals.some((a) => a.kind === 'chicken') && state.animals.some((a) => a.kind === 'cow')) {
+      grantWindPage(state, 'page_7', ui);
+    }
+
+    // 5 Story Chapters
+    const pc = state.windPages.length;
+    if (state.stats.ordersDone >= 3 && pc >= 2) queueChapter(state, 'ch1');
+    if (state.animals.some((a) => a.kind === 'cow') && state.stats.hatched >= 1 && pc >= 3) queueChapter(state, 'ch2');
+    if (state.bottlesRead.length >= 2 && pc >= 4) queueChapter(state, 'ch3');
+    if (state.discovered.items?.pudding && pc >= 5) queueChapter(state, 'ch4');
+    if (pc >= 7) queueChapter(state, 'finale');
+  }
+
+  function getWindmillSpeed(state) {
+    if (state.chaptersDone.finale) return 2.8;
+    if (state.chaptersDone.ch4) return 1.8;
+    if (state.chaptersDone.ch2) return 1.1;
+    if (state.chaptersDone.ch1) return 0.45;
+    return 0;
   }
 
   function applySprinklers(state) {
@@ -566,30 +661,11 @@
         for (let dx = -1; dx <= 1; dx++) {
           if (dx === 0 && dy === 0) continue;
           const t = state.tiles[sp.y + dy]?.[sp.x + dx];
-          if (t && t.soil > 0 && t.soil < 2) {
-            t.soil = 2;
-            watered++;
-          }
+          if (t && t.soil > 0 && t.soil < 2) { t.soil = 2; watered++; }
         }
       }
     }
     return watered;
-  }
-
-  function placeDecor(state, id) {
-    const spots = [
-      [14, 11], [14, 15], [18, 12], [18, 16], [10, 8], [13, 8], [19, 17],
-      [21, 14], [24, 15], [30, 14], [1, 16], [8, 17], [13, 17], [2, 17],
-    ];
-    for (const [x, y] of spots) {
-      const taken = state.decors.some((d) => d.x === x && d.y === y);
-      if (!taken && !isBlocked(state, x, y, false)) {
-        state.decors.push({ id, x, y });
-        return true;
-      }
-    }
-    state.decors.push({ id, x: 14, y: 12 + (state.decors.length % 4) });
-    return true;
   }
 
   function rollWeather() {
@@ -599,13 +675,37 @@
     return 'rain';
   }
 
-  function performDayTick(state) {
+  function pushToBasket(state, kind, quality = 0) {
+    const ex = state.eggBasket.find((b) => b.kind === kind && b.quality === quality);
+    if (ex) ex.count += 1;
+    else state.eggBasket.push({ kind, quality, count: 1 });
+  }
+
+  function performDayTick(state, ui) {
     state.day += 1;
     state.seasonIdx = Math.floor((state.day - 1) / 14) % SEASONS.length;
     state.minuteOfDay = 6 * 60 + 30;
     state.weather = rollWeather();
+    state.ordersRefreshUsedToday = false;
+    state.ordersClearBonusClaimed = false;
+    state.marketHotItems = rollHotItems();
+    state.creekSpots = generateCreekSpots();
 
-    // 1. Crops growth + moisture reset
+    // 1. Finish any active workshop crafts overnight!
+    let craftsDoneOvernight = 0;
+    for (const stDef of Object.values(STATIONS)) {
+      const st = state.stations[stDef.id];
+      if (st && st.recipeId && !st.ready) {
+        const r = RECIPES.find((x) => x.id === st.recipeId);
+        if (r) {
+          st.ready = { itemId: r.output, count: r.outCount, quality: st.quality || 0 };
+          st.recipeId = null; st.elapsed = st.duration;
+          craftsDoneOvernight++;
+        }
+      }
+    }
+
+    // 2. Crops growth + sprinkler protection (covered empty soil never reverts!)
     let grownCount = 0;
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
@@ -620,21 +720,15 @@
             if (t.crop.days > prev) grownCount++;
           }
           t.emptyTilledDays = 0;
-        } else if (t.soil > 0) {
+        } else if (t.soil > 0 && !isSprinklerCovered(state, x, y)) {
           t.emptyTilledDays += 1;
-          if (t.emptyTilledDays >= 4) {
-            t.soil = 0;
-            t.fertilized = false;
-            t.emptyTilledDays = 0;
-          }
+          if (t.emptyTilledDays >= 5) { t.soil = 0; t.fertilized = false; t.emptyTilledDays = 0; }
         }
         if (t.soil > 0) t.soil = state.weather === 'rain' ? 2 : 1;
 
         if (state.weather !== 'rain' && t.wildGrass && Math.random() < 0.14) {
-          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-          const [dx, dy] = dirs[Math.floor(Math.random() * 4)];
-          const nx = x + dx;
-          const ny = y + dy;
+          const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(Math.random() * 4)];
+          const nx = x + dx; const ny = y + dy;
           const nt = state.tiles[ny]?.[nx];
           const inFarm = nx >= FARM_PLOT.x && nx < FARM_PLOT.x + FARM_PLOT.w && ny >= FARM_PLOT.y && ny < FARM_PLOT.y + FARM_PLOT.h;
           if (nt && nt.type === 'grass' && nt.soil === 0 && !nt.wildGrass && !nt.fence && !inFarm && !isBlocked(state, nx, ny, true)) {
@@ -643,108 +737,114 @@
         }
       }
     }
-
-    // 2. Bamboo sprinklers auto-water 3x3!
     const sprinklerWatered = applySprinklers(state);
 
-    // 3. Incubator egg hatching!
+    // 3. Incubator & Calf Nest hatching (safe!)
     let hatchedName = null;
     if (state.incubator.active) {
       state.incubator.daysLeft -= 1;
       if (state.incubator.daysLeft <= 0) {
-        state.incubator.active = false;
-        state.incubator.daysLeft = 0;
-        const chCount = state.animals.filter((a) => a.kind === 'chicken').length;
-        if (chCount < animalCap(state, 'chicken')) {
+        if (state.animals.filter((a) => a.kind === 'chicken').length < animalCap(state, 'chicken')) {
+          state.incubator.active = false; state.incubator.daysLeft = 0;
           const baby = spawnAnimal(state, 'chicken', { x: 21.2 * TILE, y: 6.4 * TILE });
           hatchedName = baby.name;
           state.stats.hatched += 1;
+        } else {
+          // Safe fallback: hold egg instead of deleting!
+          state.incubator.daysLeft = 1;
+        }
+      }
+    }
+    let bornCalfName = null;
+    if (state.calfNest.active) {
+      state.calfNest.daysLeft -= 1;
+      if (state.calfNest.daysLeft <= 0) {
+        if (state.animals.filter((a) => a.kind === 'cow').length < animalCap(state, 'cow')) {
+          state.calfNest.active = false; state.calfNest.daysLeft = 0;
+          const calf = spawnAnimal(state, 'cow', { x: 27.5 * TILE, y: 7.6 * TILE, boostRare: true });
+          bornCalfName = calf.name;
+        } else {
+          state.calfNest.daysLeft = 1;
         }
       }
     }
 
-    // 4. Animal overnight tick
+    // 4. Animal overnight tick (with Egg Basket overflow protection + milk count!)
     const grownAnimals = [];
     let eggsSpawned = 0;
+    let milkReadyCount = 0;
     let fertDropped = 0;
+    let basketStored = 0;
     const lv = getFarmLevel(state.badges).level;
 
     for (const a of state.animals) {
       if (!a.fedToday) {
         const need = ANIMALS[a.kind].feedNeed;
-        if (state.hay >= need) {
-          state.hay -= need;
-          a.fedToday = true;
-          a.mood = Math.min(100, a.mood + 8);
-        } else {
-          a.mood = Math.max(20, a.mood - 20);
-        }
+        if (state.hay >= need) { state.hay -= need; a.fedToday = true; a.mood = Math.min(100, a.mood + 8); }
+        else a.mood = Math.max(20, a.mood - 18);
       }
-
       if (a.fedToday && a.stage === 'baby') {
         a.ageDays += lv >= 4 ? 2 : 1;
-        if (a.ageDays >= ANIMALS[a.kind].growDays) {
-          a.stage = 'adult';
-          grownAnimals.push(a.name);
-        }
+        if (a.ageDays >= ANIMALS[a.kind].growDays) { a.stage = 'adult'; grownAnimals.push(a.name); }
       }
-
       if (a.fedToday) {
-        let base = 70;
-        if (a.pettedToday) base += 18;
-        if (a.snackToday) base += 14;
+        const base = 70 + (a.pettedToday ? 18 : 0) + (a.snackToday ? 14 : 0);
         a.mood = Math.min(100, Math.round(a.mood * 0.3 + base * 0.7));
       }
-
       a.productReady = false;
       if (a.stage === 'adult' && a.fedToday) {
         const score = a.friendship * 0.6 + a.mood * 0.4;
         const quality = score >= 80 ? 2 : score >= 45 ? 1 : 0;
-        const doubleDrop = a.personality === 'foodie' && Math.random() < 0.32 ? 2 : 1;
+        const luckBonus = state.buffs.luck > 0 ? 0.25 : 0;
+        const doubleDrop = (a.personality === 'foodie' && Math.random() < 0.32 + luckBonus) || (state.buffs.luck > 0 && Math.random() < 0.2) ? 2 : 1;
 
         if (a.kind === 'chicken') {
           for (let d = 0; d < doubleDrop; d++) {
-            if (state.groundItems.length >= 18) break;
             const isGold = quality === 2 && Math.random() < 0.45;
-            state.groundItems.push({
-              uid: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              kind: isGold ? 'golden_egg' : 'egg',
-              quality,
-              x: (21.3 + Math.random() * 3.4) * TILE,
-              y: (6.3 + Math.random() * 2.1) * TILE,
-              bobPhase: Math.random() * Math.PI * 2,
-            });
+            const kind = isGold ? 'golden_egg' : 'egg';
+            if (state.groundItems.length < 10) {
+              state.groundItems.push({
+                uid: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                kind, quality,
+                x: (21.3 + Math.random() * 3.4) * TILE,
+                y: (6.3 + Math.random() * 2.1) * TILE,
+                bobPhase: Math.random() * Math.PI * 2,
+              });
+            } else {
+              pushToBasket(state, kind, quality);
+              basketStored++;
+            }
             eggsSpawned++;
           }
-        } else if (a.kind === 'cow') {
+        } else {
           a.productReady = true;
           a.milkQuality = quality;
           a.milkGolden = quality === 2 && Math.random() < 0.45;
           a.milkDouble = doubleDrop;
+          milkReadyCount += doubleDrop;
         }
       }
-
       if (a.fedToday) {
         a.fertCounter = (a.fertCounter || 0) + 1;
-        if (a.fertCounter >= ANIMALS[a.kind].fertEveryDays && state.groundItems.length < 18) {
+        if (a.fertCounter >= ANIMALS[a.kind].fertEveryDays) {
           a.fertCounter = 0;
-          state.groundItems.push({
-            uid: `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            kind: 'fertilizer',
-            quality: 0,
-            x: a.x + (Math.random() - 0.5) * 14,
-            y: a.y + (Math.random() - 0.5) * 10,
-            bobPhase: Math.random() * Math.PI * 2,
-          });
+          if (state.groundItems.length < 10) {
+            state.groundItems.push({
+              uid: `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              kind: 'fertilizer', quality: 0,
+              x: a.x + (Math.random() - 0.5) * 14,
+              y: a.y + (Math.random() - 0.5) * 10,
+              bobPhase: Math.random() * Math.PI * 2,
+            });
+          } else {
+            pushToBasket(state, 'fertilizer', 0);
+            basketStored++;
+          }
           fertDropped++;
         }
       }
-
-      a.fedToday = false;
-      a.pettedToday = false;
-      a.snackToday = false;
-      a.state = 'idle';
-      a.stateTimer = 0.8 + Math.random() * 2;
+      a.fedToday = false; a.pettedToday = false; a.snackToday = false;
+      a.state = 'idle'; a.path = []; a.stateTimer = 0.8 + Math.random() * 2;
       if (a.kind === 'chicken') {
         a.x = (20.8 + Math.random() * 3.8) * TILE;
         a.y = (state.weather === 'rain' ? 6.0 : 6.6 + Math.random() * 4.0) * TILE;
@@ -754,60 +854,59 @@
       }
     }
 
-    // 5. Refresh incomplete daily orders!
+    // 5. Refresh dynamic unlock-aware orders
     state.orders = generateOrders(state, 3);
 
     // 6. Gentle care gift if totally broke
     let giftMsg = '';
     const totalSeeds = Object.values(state.seeds).reduce((s, n) => s + n, 0);
-    const hasCrops = state.tiles.some((r) => r.some((t) => !!t.crop));
-    if (state.gold < 15 && totalSeeds === 0 && !hasCrops && state.bag.length === 0) {
-      state.seeds.radish += 3;
-      state.hay += 4;
-      giftMsg = '镇上的面包师悄悄送来了 3 包萝卜种子和 4 份干草！';
+    if (state.gold < 15 && totalSeeds === 0 && !state.tiles.some((r) => r.some((t) => !!t.crop)) && state.bag.length === 0) {
+      state.seeds.radish += 3; state.hay += 4;
+      giftMsg = '麦芽悄悄在门口放了 3 包萝卜种子和 4 份干草！';
     }
 
     state.player.x = (BUILDINGS.house.doorX + 0.5) * TILE;
     state.player.y = (BUILDINGS.house.doorY + 0.8) * TILE;
-    state.player.dir = 0;
-    state.player.targetTile = null;
-    state.player.pendingClick = null;
+    state.player.dir = 0; state.player.path = []; state.player.pendingClick = null;
+
+    checkStoryProgress(state, ui);
 
     state.lastSummary = {
       day: state.day,
       weatherToday: state.weather,
-      grownCount,
-      sprinklerWatered,
-      hatchedName,
-      grownAnimals,
-      eggsSpawned,
-      fertDropped,
-      giftMsg,
+      marketOpen: isMarketDay(state),
+      grownCount, sprinklerWatered, craftsDoneOvernight,
+      hatchedName, bornCalfName, grownAnimals,
+      eggsSpawned, milkReadyCount, fertDropped, basketStored, giftMsg,
     };
-
     saveGame(state);
     return state.lastSummary;
   }
 
   function saveGame(state) {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-      return true;
-    } catch {
-      return false;
-    }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch { return false; }
   }
 
   function loadGame() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || parsed.version !== 2 || !parsed.tiles) return null;
-      return parsed;
-    } catch {
-      return null;
-    }
+      const p = JSON.parse(raw);
+      if (!p || p.version !== 3 || !p.tiles) return null;
+      // Defensive fill
+      p.buffs = p.buffs || { speed: 0, bond: 0, luck: 0 };
+      p.eggBasket = p.eggBasket || [];
+      p.calfNest = p.calfNest || { active: false, daysLeft: 0 };
+      p.decorInventory = p.decorInventory || {};
+      p.creekSpots = p.creekSpots || generateCreekSpots();
+      p.bottlesRead = p.bottlesRead || [];
+      p.windPages = p.windPages || [];
+      p.chaptersDone = p.chaptersDone || {};
+      p.pendingStoryQueue = p.pendingStoryQueue || [];
+      p.player.path = [];
+      for (const a of p.animals) a.path = [];
+      return p;
+    } catch { return null; }
   }
 
   function clearSave() {
@@ -815,32 +914,13 @@
   }
 
   FG.world = {
-    createInitialState,
-    recordDiscovery,
-    getFarmLevel,
-    getNextLevel,
-    isBlocked,
-    getDirtMask,
-    getSoilMask,
-    getFenceMask,
-    addBagItem,
-    removeBagItem,
-    consumeAnyQuality,
-    getBagCount,
-    addBadges,
-    animalCap,
-    spawnAnimal,
-    adoptAnimal,
-    startRecipe,
-    collectStation,
-    canCompleteOrder,
-    deliverOrder,
-    applySprinklers,
-    placeDecor,
-    performDayTick,
-    saveGame,
-    loadGame,
-    clearSave,
-    hash2,
+    createInitialState, recordDiscovery, getFarmLevel, getNextLevel,
+    isMarketDay, hasAdultCow, generateOrders, generateCreekSpots,
+    isBlocked, findPath, getDirtMask, getSoilMask, getFenceMask, isSprinklerCovered,
+    addBagItem, removeBagItem, getExactBagCount, getBagCount, consumeIngredient,
+    addBadges, animalCap, spawnAnimal, adoptAnimal, rehomeAnimal,
+    startRecipe, collectStation, canCompleteOrder, deliverOrder,
+    grantWindPage, checkStoryProgress, getWindmillSpeed, applySprinklers,
+    performDayTick, saveGame, loadGame, clearSave, hash2,
   };
 })();
