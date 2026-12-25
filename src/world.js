@@ -3,8 +3,8 @@
   const {
     TILE, MAP_W, MAP_H, CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES,
     ANIMALS, FARM_LEVELS, ORDER_TEMPLATES, QUALITY_MULT, SEASONS,
-    WIND_PAGES, CHAPTERS, BOTTLES,
-    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY,
+    CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PHONE_MESSAGES,
+    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY, SAVE_BAK_KEY, LEGACY_V3_KEY,
   } = FG.CONST;
 
   function hash2(x, y) {
@@ -212,32 +212,38 @@
     ];
 
     const state = {
-      version: 3,
+      version: 4,
       day: 1,
-      seasonIdx: 0,
+      seasonIdx: 0, // 0=spring,1=summer,2=autumn,3=winter (7 days per season!)
       minuteOfDay: 7 * 60,
       weather: 'sunny',
       gold: 160,
       badges: 0,
+      mood: 72, // replaces harsh stamina punishment!
+      career: 'designer',
+      prologueDone: false,
+      endingChoice: null,
       hay: 10,
       preferNormal: true,
+      lastSavedAt: Date.now(),
+      virtualJoystick: false,
       upgrades: { coopLevel: 1, barnLevel: 1 },
       selectedSlot: 0,
       activeSeed: 'radish',
       seeds: { radish: 5, wheat: 3, carrot: 2, tomato: 0, strawberry: 1, sunflower: 0 },
       sprinklerInventory: 0,
       sprinklers: [{ x: 5, y: 11 }],
-      decorInventory: {}, // { flower_bed: 0, ... }
+      decorInventory: {},
       incubator: { active: false, daysLeft: 0 },
       calfNest: { active: false, daysLeft: 0 },
-      eggBasket: [], // [{ kind, quality, count }] overflow safety!
+      eggBasket: [],
       stations: {
         skillet: { recipeId: null, elapsed: 0, duration: 0, ready: null },
         churn: { recipeId: null, elapsed: 0, duration: 0, ready: null },
         compost: { recipeId: null, elapsed: 0, duration: 0, ready: null },
       },
       bellSwingTimer: 0,
-      buffs: { speed: 0, bond: 0, luck: 0 }, // seconds remaining
+      buffs: { speed: 0, bond: 0, luck: 0 },
       bag: [{ id: 'wheat', quality: 0, count: 1 }, { id: 'fertilizer', quality: 0, count: 2 }],
       orders: [],
       ordersRefreshUsedToday: false,
@@ -247,9 +253,29 @@
       marketGoldEarned: 0,
       creekSpots: generateCreekSpots(),
       bottlesRead: [],
-      windPages: [], // ['page_1', ...]
+      windPages: [],
       chaptersDone: {},
-      pendingStoryQueue: ['prologue'],
+      pendingStoryQueue: [],
+      npcs: {
+        suzuran: { friendship: 20, chattedToday: false, giftedToday: false, x: 11.2 * TILE, y: 8.6 * TILE, spot: '花田路旁' },
+        oak: { friendship: 16, chattedToday: false, giftedToday: false, x: 15.5 * TILE, y: 5.8 * TILE, spot: '大风车下' },
+        captain: { friendship: 18, chattedToday: false, giftedToday: false, x: 8.4 * TILE, y: 6.8 * TILE, spot: '农舍屋檐下' },
+      },
+      phoneMessages: [
+        { from: '工作群', tag: 'city', text: '今天谁能顺手把周报模板统一一下？', day: 1 },
+        { from: '铃兰', tag: 'village', text: '风车老屋被子晒好啦，先来院子里坐坐吧。', day: 1 },
+      ],
+      diaryEntries: [],
+      todayLog: {
+        harvested: [],
+        cooked: [],
+        chatted: [],
+        fished: 0,
+        lastHarvestedCrop: null,
+        tilledCount: 0,
+        wateredCount: 0,
+        plantedCount: 0,
+      },
       discovered: {
         crops: {},
         items: { wheat: true, fertilizer: true },
@@ -258,14 +284,8 @@
       },
       lastSummary: null,
       stats: {
-        harvested: 0,
-        eggsPicked: 0,
-        milked: 0,
-        cooked: 0,
-        hatched: 0,
-        fished: 0,
-        goldCropsHarvested: 0,
-        ordersDone: 0,
+        harvested: 0, eggsPicked: 0, milked: 0, cooked: 0, hatched: 0, fished: 0,
+        goldCropsHarvested: 0, ordersDone: 0,
       },
       nextAnimalNum: 3,
       tiles,
@@ -623,27 +643,102 @@
   }
 
   function checkStoryProgress(state, ui) {
-    // 7 deterministic Wind Pages
+    // 7 deterministic Wind Pages bound to 4 Seasons!
     const cropsFound = Object.keys(state.discovered.crops || {}).length;
     if (cropsFound >= 3) grantWindPage(state, 'page_1', ui);
     if (state.stats.ordersDone >= 3) grantWindPage(state, 'page_2', ui);
     if (state.stats.hatched >= 1) grantWindPage(state, 'page_3', ui);
+    if (state.stats.fished >= 3) grantWindPage(state, 'page_4', ui);
     if (state.stats.milked >= 1 && state.animals.some((a) => a.kind === 'cow' && a.friendship >= 60)) {
-      grantWindPage(state, 'page_4', ui);
+      grantWindPage(state, 'page_5', ui);
     }
-    if (state.stats.fished >= 3) grantWindPage(state, 'page_5', ui);
     if ((state.stats.goldCropsHarvested || 0) >= 2) grantWindPage(state, 'page_6', ui);
     if (state.marketGoldEarned >= 260 && state.animals.some((a) => a.kind === 'chicken') && state.animals.some((a) => a.kind === 'cow')) {
       grantWindPage(state, 'page_7', ui);
     }
 
-    // 5 Story Chapters
     const pc = state.windPages.length;
     if (state.stats.ordersDone >= 3 && pc >= 2) queueChapter(state, 'ch1');
     if (state.animals.some((a) => a.kind === 'cow') && state.stats.hatched >= 1 && pc >= 3) queueChapter(state, 'ch2');
     if (state.bottlesRead.length >= 2 && pc >= 4) queueChapter(state, 'ch3');
     if (state.discovered.items?.pudding && pc >= 5) queueChapter(state, 'ch4');
     if (pc >= 7) queueChapter(state, 'finale');
+  }
+
+  function updateNpcSchedules(state, dt) {
+    const hour = state.minuteOfDay / 60;
+    for (const npcId of ['suzuran', 'oak', 'captain']) {
+      const def = CHARACTERS[npcId];
+      const npc = state.npcs[npcId];
+      if (!def || !npc) continue;
+      const slot = def.schedule.find((s) => hour >= s.from && hour < s.to) || def.schedule[0];
+      npc.spot = slot.spot;
+      const tx = slot.x * TILE;
+      const ty = slot.y * TILE;
+      const dx = tx - npc.x;
+      const dy = ty - npc.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 2) {
+        const spd = (npcId === 'captain' ? 30 : 24) * dt;
+        npc.x += (dx / dist) * Math.min(dist, spd);
+        npc.y += (dy / dist) * Math.min(dist, spd);
+        npc.moving = true;
+      } else {
+        npc.moving = false;
+      }
+    }
+  }
+
+  function getNpcDialogue(state, npcId) {
+    const def = CHARACTERS[npcId];
+    const npc = state.npcs[npcId];
+    const seasonId = (SEASONS[state.seasonIdx] || SEASONS[0]).id;
+    const career = CAREERS[state.career] || CAREERS.designer;
+
+    // Context-aware greeting!
+    if (state.weather === 'rain') return def.rainLine;
+    if (npc.friendship >= 80 && Math.random() < 0.45) return def.highBondLine;
+    if (state.lastHarvestedCrop && npcId === 'suzuran') {
+      const cName = CROPS[state.lastHarvestedCrop]?.name || state.lastHarvestedCrop;
+      if (Math.random() < 0.55) return `昨天看你抱了一筐${cName}回来，气色比刚到村里好多了呀！`;
+    }
+    if (seasonId === 'autumn' && Math.random() < 0.45) {
+      return `多亏你以前做${career.name}的本事，${career.autumnAction}，村子一下子就热闹起来了！`;
+    }
+    const pool = def.greetings[seasonId] || def.greetings.spring;
+    return pool[Math.floor((state.day + npc.friendship) % pool.length)];
+  }
+
+  function generateMorningMessages(state) {
+    const msgs = [];
+    const sIdx = state.seasonIdx;
+    // Early game: more city pings; later seasons: mostly warm village notes!
+    const cityChance = sIdx === 0 ? 0.68 : sIdx === 1 ? 0.45 : sIdx === 2 ? 0.22 : 0.15;
+    if (Math.random() < cityChance) {
+      const pool = sIdx >= 1 ? PHONE_MESSAGES.cityWaver : PHONE_MESSAGES.cityEarly;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      msgs.push({ ...pick, day: state.day });
+    }
+    const vPick = PHONE_MESSAGES.village[Math.floor(Math.random() * PHONE_MESSAGES.village.length)];
+    msgs.push({ ...vPick, day: state.day });
+    return msgs;
+  }
+
+  function composeDiaryEntry(state) {
+    const log = state.todayLog || {};
+    const parts = [];
+    const wName = state.weather === 'rain' ? '窗外飘着细雨' : state.weather === 'breeze' ? '今天风很舒服' : '今天阳光暖烘烘的';
+    parts.push(wName);
+    if (log.harvested?.length) parts.push(`摘了${log.harvested[0]}${log.harvested.length > 1 ? `等 ${log.harvested.length} 份作物` : ''}`);
+    if (log.cooked?.length) parts.push(`小炉子里烤好了${log.cooked[0]}`);
+    if (log.chatted?.length) {
+      const who = CHARACTERS[log.chatted[0]]?.name || log.chatted[0];
+      parts.push(`和${who}聊了会儿天`);
+    }
+    if (log.fished > 0) parts.push(`在桥边钓了 ${log.fished} 次鱼`);
+    const tail = state.mood >= 80 ? '今晚应该能睡个整觉。' : state.mood >= 55 ? '慢慢过日子好像挺不错的。' : '早点睡吧，明天再说。';
+    const text = `${parts.join('，')}。${tail}`;
+    return { day: state.day, season: (SEASONS[state.seasonIdx] || SEASONS[0]).name, text, mood: Math.round(state.mood) };
   }
 
   function getWindmillSpeed(state) {
@@ -682,14 +777,37 @@
   }
 
   function performDayTick(state, ui) {
+    // Save tonight's diary before resetting todayLog!
+    const diary = composeDiaryEntry(state);
+    state.diaryEntries = state.diaryEntries || [];
+    state.diaryEntries.unshift(diary);
+    if (state.diaryEntries.length > 60) state.diaryEntries.pop();
+
+    // Gentle late-night rule (no gold loss! just wake time & mood!)
+    const sleptLate = state.minuteOfDay >= 22 * 60 + 30;
+    state.lastHarvestedCrop = state.todayLog?.lastHarvestedCrop || state.lastHarvestedCrop || null;
+
     state.day += 1;
-    state.seasonIdx = Math.floor((state.day - 1) / 14) % SEASONS.length;
-    state.minuteOfDay = 6 * 60 + 30;
+    state.seasonIdx = Math.floor((state.day - 1) / 7) % SEASONS.length; // 7 days per season!
+    state.minuteOfDay = sleptLate ? 8 * 60 : 6 * 60 + 30;
+    state.mood = Math.max(40, Math.min(100, sleptLate ? state.mood - 6 : state.mood + 16));
     state.weather = rollWeather();
     state.ordersRefreshUsedToday = false;
     state.ordersClearBonusClaimed = false;
     state.marketHotItems = rollHotItems();
     state.creekSpots = generateCreekSpots();
+    state.todayLog = { harvested: [], cooked: [], chatted: [], fished: 0, lastHarvestedCrop: null, tilledCount: 0, wateredCount: 0, plantedCount: 0 };
+
+    // Reset NPC daily chat/gift flags
+    for (const id of ['suzuran', 'oak', 'captain']) {
+      if (state.npcs[id]) {
+        state.npcs[id].chattedToday = false;
+        state.npcs[id].giftedToday = false;
+      }
+    }
+    // Morning phone messages
+    const newMsgs = generateMorningMessages(state);
+    state.phoneMessages = [...newMsgs, ...(state.phoneMessages || [])].slice(0, 18);
 
     // 1. Finish any active workshop crafts overnight!
     let craftsDoneOvernight = 0;
@@ -873,6 +991,9 @@
 
     state.lastSummary = {
       day: state.day,
+      sleptLate,
+      diaryText: diary.text,
+      morningMsgs: newMsgs,
       weatherToday: state.weather,
       marketOpen: isMarketDay(state),
       grownCount, sprinklerWatered, craftsDoneOvernight,
@@ -884,33 +1005,106 @@
   }
 
   function saveGame(state) {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch { return false; }
+    try {
+      state.lastSavedAt = Date.now();
+      const raw = JSON.stringify(state);
+      const prev = localStorage.getItem(SAVE_KEY);
+      if (prev) localStorage.setItem(SAVE_BAK_KEY, prev); // dual-backup!
+      localStorage.setItem(SAVE_KEY, raw);
+      return true;
+    } catch { return false; }
+  }
+
+  function normalizeState(p) {
+    if (!p || !p.tiles) return null;
+    p.version = 4;
+    p.mood = typeof p.mood === 'number' ? p.mood : 75;
+    p.career = p.career || 'designer';
+    p.prologueDone = p.prologueDone !== undefined ? p.prologueDone : true;
+    p.endingChoice = p.endingChoice || null;
+    p.virtualJoystick = !!p.virtualJoystick;
+    p.buffs = p.buffs || { speed: 0, bond: 0, luck: 0 };
+    p.eggBasket = p.eggBasket || [];
+    p.calfNest = p.calfNest || { active: false, daysLeft: 0 };
+    p.decorInventory = p.decorInventory || {};
+    p.creekSpots = p.creekSpots || generateCreekSpots();
+    p.bottlesRead = p.bottlesRead || [];
+    p.windPages = p.windPages || [];
+    p.chaptersDone = p.chaptersDone || {};
+    p.pendingStoryQueue = p.pendingStoryQueue || [];
+    p.phoneMessages = p.phoneMessages || [{ from: '铃兰', tag: 'village', text: '欢迎回来，老屋和风车都在等你呢。', day: p.day || 1 }];
+    p.diaryEntries = p.diaryEntries || [];
+    p.todayLog = p.todayLog || { harvested: [], cooked: [], chatted: [], fished: 0, lastHarvestedCrop: null, tilledCount: 0, wateredCount: 0, plantedCount: 0 };
+    p.npcs = p.npcs || {};
+    for (const id of ['suzuran', 'oak', 'captain']) {
+      if (!p.npcs[id]) {
+        const s0 = CHARACTERS[id].schedule[0];
+        p.npcs[id] = { friendship: 18, chattedToday: false, giftedToday: false, x: s0.x * TILE, y: s0.y * TILE, spot: s0.spot };
+      }
+    }
+    p.player.path = [];
+    for (const a of (p.animals || [])) a.path = [];
+    return p;
+  }
+
+  function applyOfflineBonus(p) {
+    if (!p.lastSavedAt) return null;
+    const elapsedMin = Math.floor((Date.now() - p.lastSavedAt) / 60000);
+    if (elapsedMin < 15) return null;
+    let finishedCrafts = 0;
+    for (const st of Object.values(p.stations || {})) {
+      if (st?.recipeId && !st.ready) {
+        st.elapsed = Math.min(st.duration, (st.elapsed || 0) + elapsedMin * 60);
+        if (st.elapsed >= st.duration) {
+          const r = RECIPES.find((x) => x.id === st.recipeId);
+          if (r) { st.ready = { itemId: r.output, count: r.outCount, quality: st.quality || 0 }; st.recipeId = null; finishedCrafts++; }
+        }
+      }
+    }
+    const hayGift = elapsedMin >= 60 ? Math.min(4, Math.floor(elapsedMin / 60)) : 0;
+    if (hayGift > 0) p.hay = (p.hay || 0) + hayGift;
+    return finishedCrafts > 0 || hayGift > 0 ? { elapsedMin, finishedCrafts, hayGift } : null;
   }
 
   function loadGame() {
+    for (const k of [SAVE_KEY, SAVE_BAK_KEY, LEGACY_V3_KEY]) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const p = normalizeState(JSON.parse(raw));
+        if (p) {
+          const offline = applyOfflineBonus(p);
+          p._offlineBonus = offline;
+          return p;
+        }
+      } catch { /* try backup/legacy */ }
+    }
+    return null;
+  }
+
+  function exportSaveCode(state) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      const p = JSON.parse(raw);
-      if (!p || p.version !== 3 || !p.tiles) return null;
-      // Defensive fill
-      p.buffs = p.buffs || { speed: 0, bond: 0, luck: 0 };
-      p.eggBasket = p.eggBasket || [];
-      p.calfNest = p.calfNest || { active: false, daysLeft: 0 };
-      p.decorInventory = p.decorInventory || {};
-      p.creekSpots = p.creekSpots || generateCreekSpots();
-      p.bottlesRead = p.bottlesRead || [];
-      p.windPages = p.windPages || [];
-      p.chaptersDone = p.chaptersDone || {};
-      p.pendingStoryQueue = p.pendingStoryQueue || [];
-      p.player.path = [];
-      for (const a of p.animals) a.path = [];
+      const json = JSON.stringify(state);
+      return btoa(unescape(encodeURIComponent(json)));
+    } catch { return ''; }
+  }
+
+  function importSaveCode(code) {
+    try {
+      const json = decodeURIComponent(escape(atob(code.trim())));
+      const p = normalizeState(JSON.parse(json));
+      if (!p) return null;
+      saveGame(p);
       return p;
     } catch { return null; }
   }
 
   function clearSave() {
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(SAVE_BAK_KEY);
+      localStorage.removeItem(LEGACY_V3_KEY);
+    } catch { /* ignore */ }
   }
 
   FG.world = {
@@ -921,6 +1115,7 @@
     addBadges, animalCap, spawnAnimal, adoptAnimal, rehomeAnimal,
     startRecipe, collectStation, canCompleteOrder, deliverOrder,
     grantWindPage, checkStoryProgress, getWindmillSpeed, applySprinklers,
-    performDayTick, saveGame, loadGame, clearSave, hash2,
+    updateNpcSchedules, getNpcDialogue, composeDiaryEntry,
+    performDayTick, saveGame, loadGame, exportSaveCode, importSaveCode, clearSave, hash2,
   };
 })();

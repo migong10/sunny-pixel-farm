@@ -1559,6 +1559,91 @@
     return c;
   }
 
+  function buildNpcSprite(npcId, frame = 0) {
+    const bob = frame === 1 ? -1 : 0;
+    if (npcId === 'captain') {
+      const { c, ctx } = makeCanvas(18, 18);
+      // Cute orange cat with red scarf & swaying tail!
+      const tailOff = frame === 1 ? 1 : 0;
+      px(ctx, 13, 8 + tailOff, 2, 5, '#f09c48');
+      px(ctx, 14, 6 + tailOff, 2, 3, '#f09c48');
+      // Body & paws
+      px(ctx, 5, 10 + bob, 9, 6, '#f5ab56');
+      px(ctx, 6, 15, 2, 2, '#fff4df');
+      px(ctx, 11, 15, 2, 2, '#fff4df');
+      // Red scarf!
+      px(ctx, 5, 10 + bob, 8, 2, '#e25e56');
+      dot(ctx, 12, 12 + bob, '#e25e56');
+      // Head & ears
+      px(ctx, 4, 4 + bob, 10, 7, '#f5ab56');
+      px(ctx, 4, 2 + bob, 3, 3, '#f09c48'); dot(ctx, 5, 3 + bob, '#ffb5c4');
+      px(ctx, 11, 2 + bob, 3, 3, '#f09c48'); dot(ctx, 12, 3 + bob, '#ffb5c4');
+      px(ctx, 6, 8 + bob, 6, 3, '#fff4df');
+      dot(ctx, 6, 6 + bob, PAL.outline); dot(ctx, 11, 6 + bob, PAL.outline);
+      dot(ctx, 9, 8 + bob, '#e8788a');
+      return autoOutline(c, PAL.outline);
+    }
+
+    const { c, ctx } = makeCanvas(20, 28);
+    // Boots & legs
+    px(ctx, 6, 22, 3, 4, npcId === 'oak' ? '#634332' : '#7398c4');
+    px(ctx, 11, 22, 3, 4, npcId === 'oak' ? '#634332' : '#7398c4');
+    px(ctx, 6, 25, 3, 2, '#5c3828');
+    px(ctx, 11, 25, 3, 2, '#5c3828');
+
+    if (npcId === 'suzuran') {
+      // Sky-blue dress & cream cardigan
+      px(ctx, 5, 15 + bob, 10, 8, '#8ecbf0');
+      px(ctx, 6, 15 + bob, 8, 3, '#fff8ea');
+      px(ctx, 4, 20 + bob, 12, 3, '#72b4de');
+      px(ctx, 3, 16 + bob, 2, 5, '#fff8ea');
+      px(ctx, 15, 16 + bob, 2, 5, '#fff8ea');
+      // Head, blue-grey hair & sky beret
+      px(ctx, 5, 7 + bob, 10, 8, '#ffdfc4');
+      px(ctx, 4, 6 + bob, 12, 5, '#6380b8');
+      px(ctx, 4, 9 + bob, 2, 6, '#6380b8');
+      px(ctx, 14, 9 + bob, 2, 6, '#6380b8');
+      px(ctx, 6, 10 + bob, 2, 2, PAL.outline); dot(ctx, 6, 10 + bob, '#fff');
+      px(ctx, 12, 10 + bob, 2, 2, PAL.outline); dot(ctx, 12, 10 + bob, '#fff');
+      dot(ctx, 5, 12 + bob, '#ff9aa8'); dot(ctx, 14, 12 + bob, '#ff9aa8');
+      px(ctx, 3, 3 + bob, 14, 4, '#5e96cc');
+      px(ctx, 6, 2 + bob, 8, 2, '#8ac7f5');
+    } else {
+      // 老橡木: warm carpenter apron & white beard & tiny hammer!
+      px(ctx, 5, 15 + bob, 10, 8, '#8c6042');
+      px(ctx, 6, 16 + bob, 8, 7, '#d4a16a'); // apron
+      px(ctx, 3, 16 + bob, 2, 5, '#8c6042');
+      px(ctx, 15, 16 + bob, 2, 5, '#8c6042');
+      // Hammer in hand
+      px(ctx, 16, 13 + bob, 1, 6, PAL.woodDark);
+      px(ctx, 15, 12 + bob, 3, 2, PAL.stoneLight);
+      // Head & fluffy white beard
+      px(ctx, 5, 7 + bob, 10, 8, '#f5d2b5');
+      px(ctx, 4, 5 + bob, 12, 4, '#eef0f5');
+      px(ctx, 6, 10 + bob, 2, 1, PAL.outline);
+      px(ctx, 12, 10 + bob, 2, 1, PAL.outline);
+      px(ctx, 5, 12 + bob, 10, 4, '#eef0f5');
+      px(ctx, 7, 15 + bob, 6, 2, '#dce0ea');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildWinterTree() {
+    const { c, ctx } = makeCanvas(48, 56);
+    rbox(ctx, 19, 34, 10, 20, PAL.woodMid, PAL.outline);
+    px(ctx, 20, 35, 3, 17, PAL.woodLight);
+    px(ctx, 16, 51, 16, 3, PAL.outline);
+    const canopy = makeCanvas(48, 56);
+    const k = canopy.ctx;
+    const blob = (cx, cy, r, col) => { k.fillStyle = col; k.beginPath(); k.arc(cx, cy, r, 0, Math.PI * 2); k.fill(); };
+    blob(24, 21, 17, '#7d9db8'); blob(13, 25, 11, '#7d9db8'); blob(35, 25, 11, '#7d9db8');
+    blob(24, 19, 15, '#b6d1e6'); blob(14, 23, 9, '#b6d1e6'); blob(34, 23, 9, '#b6d1e6');
+    blob(21, 14, 11, '#e8f4fc'); blob(31, 17, 7, '#e8f4fc'); blob(20, 11, 6, '#ffffff');
+    snapAlpha(canopy.c, 128);
+    ctx.drawImage(autoOutline(canopy.c, PAL.outline), 0, 0);
+    return c;
+  }
+
   function buildAll() {
     const sprites = {
       grass: buildGrassTiles(),
@@ -1594,7 +1679,12 @@
         egg1: buildIncubator(true, 1),
       },
       sprinkler: [buildSprinkler(0), buildSprinkler(1)],
-      trees: [buildTree(0), buildTree(1), buildTree(2)],
+      trees: [buildTree(0), buildTree(1), buildTree(2), buildWinterTree()],
+      npcs: {
+        suzuran: [buildNpcSprite('suzuran', 0), buildNpcSprite('suzuran', 1)],
+        oak: [buildNpcSprite('oak', 0), buildNpcSprite('oak', 1)],
+        captain: [buildNpcSprite('captain', 0), buildNpcSprite('captain', 1)],
+      },
       decor: {
         flower_bed: buildDecorFlower(),
         lantern_day: buildDecorLantern(false),

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>晴风小牧场 — 像素动画故事工坊牧场</title>
+  <title>晴风小牧场 — 从城市回到风车村</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,20 +13,36 @@
     <!-- Title Overlay -->
     <div id="title-overlay" class="title-overlay">
       <div class="title-card">
-        <div class="title-badge">晴风大风车 · V3 剧情完整版</div>
+        <div class="title-badge">像素动画风 · 治愈种田故事</div>
         <h1 class="title-heading">晴风小牧场</h1>
-        <p class="title-sub">在风吹麦香的山脚牧场，陪麦芽、老橡木、铃兰和橘猫团长找回 7 张《风物谱》残页，重新转动晴风大风车。</p>
+        <p class="title-sub">在城市里累了，就回风车下的小村子躲一阵子吧——种田、做饭、养小鸡小牛、和儿时朋友慢慢过四季。</p>
         <div class="title-actions">
-          <button id="btn-start-game" class="wood-btn primary-btn" type="button">进入牧场</button>
+          <button id="btn-start-game" class="wood-btn primary-btn" type="button">踏上回村之旅</button>
           <button id="btn-continue-game" class="wood-btn" type="button" hidden>继续存档</button>
         </div>
-        <p class="title-controls">WASD / 点击 A* 寻路 · 空格互动 · R 摇铃 · F 布置模式 · 1–9 切工具</p>
+        <p class="title-controls">点击地面自动走路 · 大号按钮情境互动 · 桌面也支持 WASD / 空格 / 1–9</p>
+      </div>
+    </div>
+
+    <!-- Playable 2-minute City Prologue (cool slate-blue -> warm sunlit village!) -->
+    <div id="prologue-overlay" class="prologue-overlay" hidden>
+      <div class="prologue-topbar">
+        <span id="prologue-time" class="prologue-time">07:15</span>
+        <button id="btn-skip-prologue" class="prologue-skip" type="button">跳过序章 →</button>
+      </div>
+      <div class="prologue-card">
+        <div id="prologue-icon" class="prologue-icon">⏰</div>
+        <h2 id="prologue-title" class="prologue-title">闹钟响了第三次</h2>
+        <p id="prologue-text" class="prologue-text"></p>
+        <div id="prologue-msg" class="prologue-msg" hidden></div>
+        <div id="prologue-careers" class="career-grid" hidden></div>
+        <button id="btn-prologue-next" class="prologue-btn" type="button">按掉闹钟起床</button>
       </div>
     </div>
 
     <!-- Main HUD -->
     <header id="hud-top" class="hud-top" hidden>
-      <div class="hud-cluster">
+      <div class="hud-cluster core-pills">
         <div class="hud-pill status-clock">
           <span id="hud-weather-icon" class="pixel-icon-slot"></span>
           <div class="status-text">
@@ -41,7 +57,17 @@
           </div>
         </div>
 
-        <div class="hud-pill" title="大风车残页与牧场等级">
+        <div class="hud-pill status-gold">
+          <span id="hud-coin-icon" class="pixel-icon-slot"></span>
+          <strong id="hud-gold">160G</strong>
+        </div>
+
+        <div class="hud-pill status-mood" title="心情（吃饭、睡觉、聊天、晒太阳都会变好）">
+          <span class="mini-label">心情</span>
+          <strong id="hud-mood">72</strong>
+        </div>
+
+        <div class="hud-pill desktop-only" title="大风车残页与牧场等级">
           <span id="hud-page-icon" class="pixel-icon-slot"></span>
           <div class="status-text">
             <strong id="hud-level">Lv.1</strong>
@@ -49,12 +75,7 @@
           </div>
         </div>
 
-        <div class="hud-pill status-gold">
-          <span id="hud-coin-icon" class="pixel-icon-slot"></span>
-          <strong id="hud-gold">160G</strong>
-        </div>
-
-        <div class="hud-pill">
+        <div class="hud-pill desktop-only" title="干草库存">
           <span id="hud-hay-icon" class="pixel-icon-slot"></span>
           <strong id="hud-hay">10</strong>
         </div>
@@ -62,41 +83,122 @@
         <div id="hud-buff-pill" class="hud-pill buff-pill" hidden></div>
       </div>
 
-      <div class="hud-cluster right">
+      <!-- Desktop inline buttons -->
+      <div class="hud-cluster right desktop-only">
         <button id="btn-bell" class="hud-btn active-toggle" type="button" title="摇铜铃召唤 (R)">摇铃</button>
-        <button id="btn-open-orders" class="hud-btn" type="button" title="今日订单 (O)">
-          订单 <span id="orders-dot" class="notify-dot" hidden></span>
-        </button>
-        <button id="btn-open-craft" class="hud-btn" type="button" title="工坊 (C)">
-          工坊 <span id="craft-dot" class="notify-dot" hidden></span>
-        </button>
+        <button id="btn-open-phone" class="hud-btn" type="button" title="手机消息">消息 <span id="phone-dot" class="notify-dot" hidden></span></button>
+        <button id="btn-open-orders" class="hud-btn" type="button" title="今日订单 (O)">订单 <span id="orders-dot" class="notify-dot" hidden></span></button>
+        <button id="btn-open-craft" class="hud-btn" type="button" title="工坊 (C)">工坊 <span id="craft-dot" class="notify-dot" hidden></span></button>
         <button id="btn-open-shop" class="hud-btn" type="button" title="小卖部 (B)">小卖部</button>
-        <button id="btn-open-market" class="hud-btn market-btn" type="button" title="团长周末集市" hidden>集市!</button>
+        <button id="btn-open-market" class="hud-btn market-btn" type="button" hidden>集市!</button>
         <button id="btn-layout" class="hud-btn" type="button" title="自由布置模式 (F)">布置</button>
-        <button id="btn-open-animals" class="hud-btn" type="button" title="名册 (P)">名册</button>
-        <button id="btn-open-journal" class="hud-btn" type="button" title="图鉴与剧情 (J)">图鉴</button>
+        <button id="btn-open-animals" class="hud-btn" type="button" title="名册与好友 (P)">名册</button>
+        <button id="btn-open-journal" class="hud-btn" type="button" title="图鉴与日记 (J)">图鉴</button>
         <button id="btn-sleep" class="hud-btn" type="button" title="休息迎接明天">明天</button>
-        <button id="btn-mute" class="hud-btn" type="button" title="声音开关">音效开</button>
+        <button id="btn-mute" class="hud-btn" type="button">音效开</button>
+      </div>
+
+      <!-- Mobile single Menu button -->
+      <div class="hud-cluster right mobile-only">
+        <button id="btn-mobile-menu" class="hud-btn primary-menu-btn" type="button">菜单</button>
       </div>
     </header>
 
+    <!-- Day 1 Cozy Suggested Checklist (non-forced!) -->
+    <div id="onboarding-card" class="onboarding-card" hidden>
+      <div class="onboarding-head">
+        <strong>今天的小建议</strong>
+        <button id="btn-hide-onboarding" type="button" aria-label="收起建议">×</button>
+      </div>
+      <div id="onboarding-list" class="onboarding-list"></div>
+    </div>
+
     <!-- Layout / Decoration Mode Toolbar -->
     <div id="layout-bar" class="layout-bar" hidden>
-      <strong style="margin-right:4px;">布置模式</strong>
+      <strong style="margin-right:4px;white-space:nowrap;">布置</strong>
       <div id="layout-items" class="layout-items"></div>
-      <button id="btn-layout-exit" class="wood-btn small-btn primary-btn" type="button">完成布置</button>
+      <button id="btn-layout-exit" class="wood-btn small-btn primary-btn" type="button">完成</button>
     </div>
+
+    <!-- Optional Virtual Joystick (toggle in settings) -->
+    <div id="virtual-joystick" class="virtual-joystick" hidden>
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+
+    <!-- Big Touch Context Action Button (bottom-right thumb reachable!) -->
+    <button id="touch-action-btn" class="touch-action-btn" type="button" hidden>互动</button>
 
     <div id="context-hint" class="context-hint" hidden></div>
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
-    <nav id="hud-hotbar" class="hud-hotbar" aria-label="快捷工具栏" hidden></nav>
+
+    <!-- Scrollable Bottom Hotbar with step arrows for 360px screens -->
+    <div id="hotbar-wrap" class="hotbar-wrap" hidden>
+      <button id="hotbar-prev" class="hotbar-nav" type="button" aria-label="上一组工具">◀</button>
+      <nav id="hud-hotbar" class="hud-hotbar" aria-label="快捷工具栏"></nav>
+      <button id="hotbar-next" class="hotbar-nav" type="button" aria-label="下一组工具">▶</button>
+    </div>
 
     <div id="day-veil" class="day-veil" hidden>
       <div class="day-veil-text">
         <div id="veil-day-label" class="veil-day">第 2 天</div>
-        <div id="veil-sub-label" class="veil-sub">晚风轻轻吹，风车在等天亮…</div>
+        <div id="veil-sub-label" class="veil-sub">晚风轻轻吹，今晚睡个整觉吧…</div>
       </div>
     </div>
+
+    <!-- Mobile Menu Drawer Modal -->
+    <dialog id="modal-menu" class="game-dialog" closedby="any" aria-labelledby="menu-title">
+      <div class="dialog-header">
+        <h2 id="menu-title">牧场菜单</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-menu" aria-label="关闭菜单">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="menu-grid">
+          <button type="button" class="wood-btn" data-menu-act="bell">摇铃召唤</button>
+          <button type="button" class="wood-btn" data-menu-act="phone">手机消息</button>
+          <button type="button" class="wood-btn" data-menu-act="orders">今日订单</button>
+          <button type="button" class="wood-btn" data-menu-act="craft">暖心工坊</button>
+          <button type="button" class="wood-btn" data-menu-act="shop">小卖部</button>
+          <button type="button" class="wood-btn" data-menu-act="market" id="menu-btn-market" hidden>周末集市!</button>
+          <button type="button" class="wood-btn" data-menu-act="layout">布置模式</button>
+          <button type="button" class="wood-btn" data-menu-act="animals">名册好友</button>
+          <button type="button" class="wood-btn" data-menu-act="journal">图鉴日记</button>
+          <button type="button" class="wood-btn" data-menu-act="mute" id="menu-btn-mute">音效开关</button>
+          <button type="button" class="wood-btn primary-btn" data-menu-act="sleep">睡觉去明天</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- NPC Chat & Gift Dialog -->
+    <dialog id="modal-npc" class="game-dialog story-dialog" closedby="any" aria-labelledby="npc-dialog-title">
+      <div class="dialog-header">
+        <h2 id="npc-dialog-title">聊天</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-npc" aria-label="关闭聊天">×</button>
+      </div>
+      <div class="story-content">
+        <div class="story-portrait-wrap">
+          <img id="npc-portrait" class="story-portrait" alt="">
+          <span id="npc-speaker" class="story-speaker">铃兰</span>
+          <span id="npc-hearts" class="hearts-row" style="font-size:11px;">♥♡♡♡♡</span>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+          <p id="npc-text" class="story-text"></p>
+          <div id="npc-gift-bar" class="npc-gift-bar"></div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="wood-btn small-btn" id="btn-npc-gift-toggle">送一份小礼物</button>
+        <button type="button" class="wood-btn primary-btn" data-close-dialog="modal-npc" autofocus>回见</button>
+      </div>
+    </dialog>
+
+    <!-- Morning Phone Messages -->
+    <dialog id="modal-phone" class="game-dialog story-dialog" closedby="any" aria-labelledby="phone-title">
+      <div class="dialog-header">
+        <h2 id="phone-title">手机消息</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-phone" aria-label="关闭手机">×</button>
+      </div>
+      <div class="dialog-body" id="phone-body"></div>
+    </dialog>
 
     <!-- Story Dialogue Dialog -->
     <dialog id="modal-story" class="game-dialog story-dialog" closedby="any" aria-labelledby="story-title">
@@ -115,6 +217,14 @@
       <div class="dialog-footer">
         <button id="btn-story-next" class="wood-btn primary-btn" type="button" autofocus>下一句</button>
       </div>
+    </dialog>
+
+    <!-- Winter Finale 3 Choices -->
+    <dialog id="modal-ending" class="game-dialog" closedby="closerequest" aria-labelledby="ending-title">
+      <div class="dialog-header">
+        <h2 id="ending-title">冬日 · 晴风下的选择</h2>
+      </div>
+      <div class="dialog-body" id="ending-body"></div>
     </dialog>
 
     <!-- Modal: Orders & Instant Sell -->
@@ -171,23 +281,24 @@
       <div class="dialog-body" id="shop-body"></div>
     </dialog>
 
-    <!-- Modal: Animal Roster -->
+    <!-- Modal: Animal & NPC Roster -->
     <dialog id="modal-animals" class="game-dialog" closedby="any" aria-labelledby="animals-title">
       <div class="dialog-header">
-        <h2 id="animals-title">牧场名册</h2>
-        <button type="button" class="close-btn" data-close-dialog="modal-animals" aria-label="关闭牧场名册">×</button>
+        <h2 id="animals-title">名册与村民好友</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-animals" aria-label="关闭名册">×</button>
       </div>
       <div class="dialog-body" id="animals-body"></div>
     </dialog>
 
-    <!-- Modal: Codex / Bag / Story / Settings -->
+    <!-- Modal: Codex / Bag / Diary / Story / Settings -->
     <dialog id="modal-journal" class="game-dialog" closedby="any" aria-labelledby="journal-title">
       <div class="dialog-header">
-        <h2 id="journal-title">风物图鉴与背包</h2>
+        <h2 id="journal-title">图鉴、日记与背包</h2>
         <button type="button" class="close-btn" data-close-dialog="modal-journal" aria-label="关闭图鉴">×</button>
       </div>
       <div class="dialog-tabs" id="journal-tabs">
         <button type="button" class="tab-btn active" data-tab="bag">背包</button>
+        <button type="button" class="tab-btn" data-tab="diary">日记</button>
         <button type="button" class="tab-btn" data-tab="pages">风物谱</button>
         <button type="button" class="tab-btn" data-tab="codex">作物料理</button>
         <button type="button" class="tab-btn" data-tab="pets">毛色性格</button>

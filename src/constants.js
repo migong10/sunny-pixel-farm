@@ -42,23 +42,146 @@
     goldDark: '#d69725',
   };
 
-  // 4 Original Town Characters
-  const CHARACTERS = {
-    maiya: { id: 'maiya', name: '麦芽', role: '面包坊学徒', color: '#ff9682' },
-    oak: { id: 'oak', name: '老橡木', role: '退伍风车匠', color: '#d4a16a' },
-    suzuran: { id: 'suzuran', name: '铃兰', role: '溪边花艺邮差', color: '#8acbf0' },
-    captain: { id: 'captain', name: '团长', role: '橘猫旅商', color: '#f5b25b' },
+  // 3 Urban Careers (flavor dialogue & autumn help method — equal power!)
+  const CAREERS = {
+    designer: {
+      id: 'designer', name: '设计师',
+      desc: '帮村子设计农产品包装与集市海报，把旧招牌画得暖洋洋。',
+      autumnAction: '手绘了草莓果酱与牛奶罐的插画包装',
+      cityNote: '改了第 18 版方案的那个深夜，终于把耳机摘下来了。',
+    },
+    programmer: {
+      id: 'programmer', name: '程序员',
+      desc: '修好小卖部老电脑、做集市预订小程序，让山脚也连上晴天。',
+      autumnAction: '做了简单好用的集市预订小页面，帮老橡木修好了收音机',
+      cityNote: '关掉那个闪烁不停的报错窗口，窗外原来也有云呀。',
+    },
+    office: {
+      id: 'office', name: '普通上班族',
+      desc: '擅长算账和组织，把集市摊位与村里的订单安排得井井有条。',
+      autumnAction: '整理好集市排期、预算和游客动线，让全镇轻松迎接秋天',
+      cityNote: '挤了三年早高峰地铁，原来走路慢一点也没关系。',
+    },
   };
 
-  // 7 Deterministic Wind Pages (《晴风四季风物谱》)
+  // 4 Original Town Characters (with schedules, favorite gifts & dynamic dialogues!)
+  const CHARACTERS = {
+    maiya: { id: 'maiya', name: '麦芽', role: '见习牧场点心师（你）', color: '#ff9682' },
+    oak: {
+      id: 'oak', name: '老橡木', role: '退伍风车匠', color: '#d4a16a',
+      favs: ['bread', 'egg_toast', 'pudding', 'wheat'],
+      likes: ['radish', 'carrot', 'milk'],
+      schedule: [
+        { from: 0, to: 17, x: 15.5, y: 5.8, spot: '大风车下' },
+        { from: 17, to: 24, x: 9.5, y: 7.4, spot: '公告板旁' },
+      ],
+      greetings: {
+        spring: ['屋顶补好没？漏雨可别硬扛。', '这阵子风还懒，先把地里那点菜种踏实吧。', '手脚别太急，种田不像你们城里打卡。'],
+        summer: ['太阳毒，午后记得往桥边树荫躲躲。', '河水涨起来啦，钓鱼的时候小心踩滑。', '前几天风车叶片响了一声，听见没？'],
+        autumn: ['闻到麦香没？咱这破牧场总算有点人气了！', '游客多归多，记得留一份热面包给老头子我。', '你从城里带回来的本事，比我想的管用多了。'],
+        winter: ['天冷了，风车底下风大，聊两句就回屋暖暖。', '这风车转了半辈子，停这三年我还真睡不踏实。', '不管你以后留不留，这儿永远有你一张木凳。'],
+      },
+      rainLine: '下雨天木头潮，风车我刚上过油，别担心。',
+      highBondLine: '老头子嘴笨，可你能回来把牧场弄热乎，我是真高兴。',
+    },
+    suzuran: {
+      id: 'suzuran', name: '铃兰', role: '溪边花艺邮差', color: '#8acbf0',
+      favs: ['sunflower', 'strawberry', 'berry_shake', 'shell'],
+      likes: ['radish', 'carrot', 'tomato', 'egg'],
+      schedule: [
+        { from: 0, to: 12, x: 11.2, y: 8.6, spot: '花田路旁' },
+        { from: 12, to: 18, x: 24.5, y: 17.6, spot: '小卖部前' },
+        { from: 18, to: 24, x: 16.5, y: 7.8, spot: '风车广场' },
+      ],
+      greetings: {
+        spring: ['好久不见呀，看你黑眼圈还挺重，今晚早点睡吧。', '其实……我的花店最近客人也很少，我也在想要不要去城里。', '谢谢你回来，院子亮起来之后整条小路都没那么冷清了。'],
+        summer: ['桥边有冒泡的光鱼，心情烦的时候去钓一条很解压！', '你前同事又发消息了？不用立刻回复也没关系呀。', '夏天的太阳花晒干夹书里，冬天还能闻到阳光味。'],
+        autumn: ['今天来了好多游客买花和点心！花店好像……还能再撑很久！', '没想到你做的宣传这么受欢迎，真的谢谢你。', '原来不是只有离开村子才算有出息呀。'],
+        winter: ['雪季前把漂流瓶都整理好了，每封信都在等它的人呢。', '无论你选留下还是回去看看，我都替你高兴。', '来喝杯热奶昔吧，今天风声特别温柔。'],
+      },
+      rainLine: '雨天土软，正好不用跑水壶啦，撑伞逛逛也挺舒服。',
+      highBondLine: '小时候我们俩总在桥头分一颗草莓糖，没想到长大还能坐在这儿聊天。',
+    },
+    captain: {
+      id: 'captain', name: '团长', role: '橘猫旅商', color: '#f5b25b',
+      favs: ['fish', 'shell', 'golden_milk', 'cheese'],
+      likes: ['milk', 'golden_egg', 'egg', 'happy_cookie'],
+      schedule: [
+        { from: 0, to: 11, x: 8.4, y: 6.8, spot: '农舍屋檐下' },
+        { from: 11, to: 17, x: 16.4, y: 16.6, spot: '小溪木桥头' },
+        { from: 17, to: 24, x: 21.0, y: 14.5, spot: '集市空地' },
+      ],
+      greetings: {
+        spring: ['喵，黑眼圈比本喵的眼线还重，快去烤块热面包吃！', '本喵路过巡逻而已，才不是特意来看你活没活下来喵。', '把手机静音两个小时，天又不会塌。'],
+        summer: ['桥下有胖金鱼，钓上来分本喵一条……嗯，给高价收购喵。', '周末集市别忘了带甜品，本喵的红领巾已经擦得锃亮了。', '你最近脸色比刚来那会儿亮多了喵，别骄傲。'],
+        autumn: ['喵哈哈！游客摸本喵头都排队了，记得多摆几张野餐垫。', '好东西别全攒着，趁集市热门日卖出去才划算喵。', '村子热闹起来，连老橡木都偷偷哼小曲了。'],
+        winter: ['冬天的阳光最适合在屋顶打盹了，喵呼。', '城里的 offer 算什么，这儿有热布丁、有风声、还有本喵。', '选哪个都不丢人，只要是你自己想好的路就行喵。'],
+      },
+      rainLine: '毛湿了最讨厌喵……本喵先躲屋檐边踩干爪子。',
+      highBondLine: '……咳，既然你天天喂小鱼干，本喵勉强认你当一号合伙人喵。',
+    },
+  };
+
+  // 7 Wind Pages bound clearly to 4 Seasons!
   const WIND_PAGES = [
-    { id: 'page_1', num: 1, title: '露水嫩芽页', hint: '收获 3 种不同作物后发现' },
-    { id: 'page_2', num: 2, title: '麦香烘烤页', hint: '完成 3 张麦芽的小食订单' },
-    { id: 'page_3', num: 3, title: '咕咕早安页', hint: '在暖暖孵化窝成功孵出 1 只小鸡' },
-    { id: 'page_4', num: 4, title: '哞哞星奶页', hint: '拥有亲密 ≥3 心的小牛并挤到牛奶' },
-    { id: 'page_5', num: 5, title: '溪畔漂流页', hint: '在小溪木桥边垂钓/捞瓶累计 3 次' },
-    { id: 'page_6', num: 6, title: '彩虹堆肥页', hint: '收获 2 次金星作物（可用有机肥催星）' },
-    { id: 'page_7', num: 7, title: '晴风合奏页', hint: '在周末集市卖出累计 ≥260G 且同时拥有鸡和牛' },
+    { id: 'page_1', num: 1, season: '春', theme: '好好吃饭', title: '露水嫩芽页', hint: '春天起步：收获 3 种不同作物' },
+    { id: 'page_2', num: 2, season: '春', theme: '好好吃饭', title: '麦香烘烤页', hint: '完成 3 张小食订单（吃上第一顿热饭）' },
+    { id: 'page_3', num: 3, season: '夏', theme: '慢慢来', title: '咕咕早安页', hint: '在暖暖孵化窝成功孵出 1 只小鸡' },
+    { id: 'page_4', num: 4, season: '夏', theme: '慢慢来', title: '溪畔漂流页', hint: '在小溪木桥边垂钓/捞瓶累计 3 次' },
+    { id: 'page_5', num: 5, season: '秋', theme: '本事有用', title: '哞哞星奶页', hint: '拥有亲密 ≥3 心的小牛并挤到牛奶' },
+    { id: 'page_6', num: 6, season: '秋', theme: '本事有用', title: '彩虹堆肥页', hint: '收获 2 次金星作物（可用有机肥催星）' },
+    { id: 'page_7', num: 7, season: '冬', theme: '做选择', title: '晴风合奏页', hint: '周末集市卖出 ≥260G 且同时拥有鸡和牛' },
+  ];
+
+  // City Prologue beats (cool slate-blue -> warm village tunnel!)
+  const PROLOGUE_BEATS = [
+    { id: 'alarm', time: '07:15', title: '闹钟响了第三次', btn: '按掉闹钟起床', bg: 'city-dawn', icon: '⏰', text: '窗外是灰蒙蒙的楼群。手机屏幕上还停着凌晨两点的未读消息，脑子嗡嗡作响。', msg: '【闹钟】07:00 / 07:10 / 07:15（已贪睡 2 次）' },
+    { id: 'subway', time: '08:40', title: '早高峰地铁', btn: '看一眼工作群', bg: 'city-subway', icon: '🚇', text: '车厢很挤，耳机里听不见音乐，只有手机一次次震动。', msg: '【工作群】@麦芽 昨天那版今天中午前再调一下哈～' },
+    { id: 'desk', time: '20:30', title: '冷掉的外卖与工位', btn: '合上电脑回家', bg: 'city-office', icon: '💻', text: '灯管白得有点刺眼。你扒了两口已经凉透的盒饭，突然忘了上一顿好好吃饭是什么时候。', msg: '【备忘】已经连续两周睡不好了。' },
+    { id: 'night', time: '23:45', title: '房租提醒与一条语音', btn: '回复村里，坐上大巴', bg: 'city-night', icon: '📱', text: '房租账单和村里铃兰的消息同时亮起来：「风车老屋我帮你晒过被子啦，想回来躲几天随时来。」', msg: '【铃兰】你小时候最爱吃奶奶烤的小面包了。' },
+    { id: 'bus', time: '次日 06:50', title: '大巴驶出隧道', btn: '踏进晴风小牧场', bg: 'tunnel', icon: '🚌', text: '灰色的楼群退到身后，隧道尽头扑来一阵青草与风的味道——鸟鸣代替了提示音。', msg: '' },
+  ];
+
+  // Morning phone message pools (shifts from city pings -> warm village notes!)
+  const PHONE_MESSAGES = {
+    cityEarly: [
+      { from: '工作群', tag: 'city', text: '今天谁能顺手把周报模板统一一下？' },
+      { from: '房租管家', tag: 'city', text: '下月房租提醒：记得在 5 日前确认扣款。' },
+      { from: '前同事 阿哲', tag: 'city', text: '听说你请长假啦？羡慕，这边又在赶版本。' },
+      { from: '外卖平台', tag: 'city', text: '你常点的深夜轻食券今晚过期哦。' },
+    ],
+    cityWaver: [
+      { from: '前同事 阿哲', tag: 'city', text: '总监问你休息得怎么样，下季度有个新项目要不要回来带？' },
+      { from: '猎头', tag: 'city', text: '这边有个不错的岗位，待遇涨了 15%，随时可以聊～' },
+    ],
+    village: [
+      { from: '铃兰', tag: 'village', text: '花田早露特别亮，路过记得深呼吸两口呀！' },
+      { from: '老橡木', tag: 'village', text: '大风车的轴承我擦了一遍，今天风向挺顺。' },
+      { from: '团长', tag: 'village', text: '喵！本喵巡逻到桥头了，今天河边有好鱼。' },
+      { from: '镇长爷爷', tag: 'village', text: '这阵子全镇都能闻到你小炉子的香味，真好。' },
+    ],
+  };
+
+  // Winter finale 3 active player choices (none locks continued play!)
+  const ENDING_CHOICES = [
+    {
+      id: 'stay',
+      title: '留下来，守着风车',
+      desc: '把这里当成真正的家，继续和村民、小动物过四季日常。',
+      epilogue: '你关掉旧工作群，把手机调成震动放进围裙口袋。晴风大风车越转越稳，以后每天醒来都有麦香、鸡鸣和铃兰的招呼。',
+    },
+    {
+      id: 'both',
+      title: '两边住，按自己的节奏',
+      desc: '旺季在村里办集市，淡季偶尔回城接喜欢的项目。',
+      epilogue: '你在日历上画下属于自己的自由表：城市和村子都不是牢笼。你把过去的本事和现在的温柔，稳稳接在了一起。',
+    },
+    {
+      id: 'visit',
+      title: '先回去看看，再决定',
+      desc: '带着更踏实的自己回城一趟，牧场永远留着灯等你。',
+      epilogue: '老橡木拍拍你的肩：「风车替你看着。」铃兰塞给你一束干太阳花。这一次你不再害怕城市，因为随时有地方可以安心回来。',
+    },
   ];
 
   // Story Chapters (concise 3–4 anime lines each, unlocking real world changes!)
@@ -281,9 +404,10 @@
   const QUALITY_NAME = ['普通', '银星', '金星'];
 
   const SEASONS = [
-    { id: 'spring', name: '春', tint: 'rgba(255, 224, 232, 0.04)' },
-    { id: 'summer', name: '夏', tint: 'rgba(255, 244, 180, 0.05)' },
-    { id: 'autumn', name: '秋', tint: 'rgba(255, 190, 128, 0.11)' },
+    { id: 'spring', name: '春', theme: '躲一躲 · 好好吃饭', tint: 'rgba(255, 224, 232, 0.04)' },
+    { id: 'summer', name: '夏', theme: '过日子 · 慢慢来', tint: 'rgba(255, 244, 180, 0.05)' },
+    { id: 'autumn', name: '秋', theme: '被需要 · 本事有用', tint: 'rgba(255, 190, 128, 0.11)' },
+    { id: 'winter', name: '冬', theme: '做选择 · 晴风重转', tint: 'rgba(186, 214, 255, 0.14)' },
   ];
 
   const WEATHERS = {
@@ -312,11 +436,13 @@
 
   FG.CONST = {
     TILE, MAP_W, MAP_H, PAL,
-    CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES,
+    CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PROLOGUE_BEATS, PHONE_MESSAGES, ENDING_CHOICES,
     CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES, ANIMALS,
     FARM_LEVELS, ORDER_TEMPLATES, SHOP_SUPPLIES, SHOP_DECORS,
     QUALITY_MULT, QUALITY_LABEL, QUALITY_NAME, SEASONS, WEATHERS,
     BUILDINGS, FARM_PLOT, PASTURE,
-    SAVE_KEY: 'sunny_pixel_farm_save_v3',
+    SAVE_KEY: 'sunny_pixel_farm_save_v4',
+    SAVE_BAK_KEY: 'sunny_pixel_farm_save_v4_bak',
+    LEGACY_V3_KEY: 'sunny_pixel_farm_save_v3',
   };
 })();

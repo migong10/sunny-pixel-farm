@@ -120,6 +120,24 @@
     place() {
       this.tone(260, 0.06, 'triangle', 0.07, 0, 340);
     }
+    alarm() {
+      this.tone(880, 0.08, 'square', 0.035, 0);
+      this.tone(880, 0.08, 'square', 0.035, 0.13);
+      this.tone(660, 0.1, 'square', 0.03, 0.26);
+    }
+    msgPing() {
+      this.tone(1046.5, 0.07, 'sine', 0.055, 0);
+      this.tone(1318.5, 0.1, 'sine', 0.045, 0.07);
+    }
+    birds() {
+      this.tone(1480, 0.07, 'sine', 0.045, 0, 1980);
+      this.tone(1760, 0.08, 'sine', 0.04, 0.12, 2240);
+      this.tone(1568, 0.1, 'sine', 0.04, 0.28, 2093);
+    }
+    chat() {
+      this.tone(540, 0.055, 'triangle', 0.05, 0, 660);
+      this.tone(680, 0.06, 'triangle', 0.045, 0.055, 760);
+    }
   }
 
   FG.audio = new SoundEngine();

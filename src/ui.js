@@ -1,7 +1,7 @@
 (() => {
   const FG = (window.FarmGame = window.FarmGame || {});
   const {
-    CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES,
+    CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PROLOGUE_BEATS, ENDING_CHOICES,
     CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES, ANIMALS,
     FARM_LEVELS, QUALITY_MULT, QUALITY_LABEL, SEASONS, WEATHERS,
     SHOP_SUPPLIES, SHOP_DECORS,
@@ -18,6 +18,9 @@
       this.dialogueLines = [];
       this.dialogueIdx = 0;
       this.dialoguePerk = '';
+      this.activeNpcId = null;
+      this.prologueIdx = 0;
+      this.hideOnboarding = false;
       this.bindStatic();
       this.setupDialogFallbacks();
     }
@@ -25,37 +28,73 @@
     $(id) { return document.getElementById(id); }
 
     bindStatic() {
-      this.$('btn-bell').addEventListener('click', () => {
-        FG.audio.ensure();
-        FG.entities.ringBell(this.app.state, this.app.particles, this);
-      });
-      this.$('btn-open-orders').addEventListener('click', () => { FG.audio.click(); this.ordersTab = 'orders'; this.openOrders(); });
+      this.$('btn-bell').addEventListener('click', () => { FG.audio.ensure(); FG.entities.ringBell(this.app.state, this.app.particles, this); });
+      this.$('btn-open-phone').addEventListener('click', () => { FG.audio.click(); this.openPhone(); });
+      this.$('btn-open-orders').addEventListener('click', () => { FG.audio.click(); this.openOrdersSafe(); });
       this.$('btn-open-craft').addEventListener('click', () => { FG.audio.click(); this.openCraft(); });
-      this.$('btn-open-shop').addEventListener('click', () => { FG.audio.click(); this.openShop(); });
+      this.$('btn-open-shop').addEventListener('click', () => { FG.audio.click(); this.openShopSafe(); });
       this.$('btn-open-market').addEventListener('click', () => { FG.audio.click(); this.openMarket(); });
       this.$('btn-layout').addEventListener('click', () => { FG.audio.click(); this.toggleLayoutMode(); });
       this.$('btn-layout-exit').addEventListener('click', () => { FG.audio.click(); this.toggleLayoutMode(false); });
       this.$('btn-open-animals').addEventListener('click', () => { FG.audio.click(); this.openAnimals(); });
       this.$('btn-open-journal').addEventListener('click', () => { FG.audio.click(); this.openJournal(); });
       this.$('btn-sleep').addEventListener('click', () => { FG.audio.click(); this.confirmSleep(); });
-      this.$('btn-confirm-sleep').addEventListener('click', () => {
-        this.$('modal-sleep-confirm').close();
-        this.triggerSleep();
-      });
-      this.$('btn-mute').addEventListener('click', () => {
-        const muted = FG.audio.toggleMute();
-        this.$('btn-mute').textContent = muted ? '静音中' : '音效开';
-        this.$('btn-mute').classList.toggle('active-toggle', muted);
-        if (!muted) FG.audio.click();
-      });
+      this.$('btn-confirm-sleep').addEventListener('click', () => { this.$('modal-sleep-confirm').close(); this.triggerSleep(); });
+      this.$('btn-mute').addEventListener('click', () => this.toggleMute());
       this.$('btn-story-next').addEventListener('click', () => this.advanceDialogue());
+      this.$('btn-hide-onboarding').addEventListener('click', () => { this.hideOnboarding = true; this.$('onboarding-card').hidden = true; });
+
+      // Big mobile touch action button!
+      this.$('touch-action-btn').addEventListener('click', () => {
+        FG.audio.ensure();
+        FG.entities.executeAction(this.app.state, this.app.particles, this);
+      });
+
+      // Hotbar scroll arrows for 360px portrait screens
+      this.$('hotbar-prev').addEventListener('click', () => { this.$('hud-hotbar').scrollLeft -= 160; });
+      this.$('hotbar-next').addEventListener('click', () => { this.$('hud-hotbar').scrollLeft += 160; });
+
+      // Mobile menu drawer
+      this.$('btn-mobile-menu').addEventListener('click', () => {
+        FG.audio.click();
+        this.$('menu-btn-market').hidden = !FG.world.isMarketDay(this.app.state);
+        this.$('menu-btn-mute').textContent = FG.audio.muted ? '音效：关' : '音效：开';
+        this.$('modal-menu').showModal();
+      });
+      document.querySelectorAll('[data-menu-act]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-menu-act');
+          this.$('modal-menu').close();
+          if (act === 'bell') FG.entities.ringBell(this.app.state, this.app.particles, this);
+          if (act === 'phone') this.openPhone();
+          if (act === 'orders') this.openOrdersSafe();
+          if (act === 'craft') this.openCraft();
+          if (act === 'shop') this.openShopSafe();
+          if (act === 'market') this.openMarket();
+          if (act === 'layout') this.toggleLayoutMode();
+          if (act === 'animals') this.openAnimals();
+          if (act === 'journal') this.openJournal();
+          if (act === 'mute') this.toggleMute();
+          if (act === 'sleep') this.confirmSleep();
+        });
+      });
+
+      // City Prologue controls
+      this.$('btn-skip-prologue').addEventListener('click', () => this.finishPrologue());
+      this.$('btn-prologue-next').addEventListener('click', () => this.advancePrologue());
+
+      // NPC gift toggle
+      this.$('btn-npc-gift-toggle').addEventListener('click', () => {
+        FG.audio.click();
+        this.renderNpcGiftBar(this.activeNpcId);
+      });
 
       document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
         btn.addEventListener('click', () => {
           FG.audio.click();
           const id = btn.getAttribute('data-close-dialog');
           this.$(id)?.close();
-          if (id === 'modal-story') setTimeout(() => this.checkPendingStory(), 200);
+          if (id === 'modal-story') setTimeout(() => this.checkPendingStory(), 180);
         });
       });
 
@@ -77,6 +116,27 @@
       });
     }
 
+    toggleMute() {
+      const muted = FG.audio.toggleMute();
+      this.$('btn-mute').textContent = muted ? '静音中' : '音效开';
+      this.$('btn-mute').classList.toggle('active-toggle', muted);
+      if (!muted) FG.audio.click();
+    }
+
+    openOrdersSafe() {
+      if (this.app.state.day === 1 && !this.app.state.chaptersDone.ch1) {
+        return this.toast('明天清晨「今日订单」正式开放！今天先收菜、做顿热饭、找铃兰和团长聊聊天吧～');
+      }
+      this.ordersTab = 'orders'; this.openOrders();
+    }
+
+    openShopSafe() {
+      if (this.app.state.day === 1 && !this.app.state.chaptersDone.ch1) {
+        return this.toast('明天清晨「晴风小卖部」正式开门！今天先安安心心熟悉院子吧～');
+      }
+      this.openShop();
+    }
+
     setupDialogFallbacks() {
       if (!('closedBy' in HTMLDialogElement.prototype)) {
         const outside = (e, dialog) => {
@@ -94,7 +154,9 @@
       }
     }
 
-    hasOpenDialog() { return !!document.querySelector('dialog[open]'); }
+    hasOpenDialog() {
+      return !!document.querySelector('dialog[open]') || !this.$('prologue-overlay').hidden;
+    }
 
     iconImg(key, cls = 'pixel-icon') {
       const url = FG.sprites.iconUrls[key];
@@ -103,7 +165,8 @@
 
     showHud(visible) {
       this.$('hud-top').hidden = !visible;
-      this.$('hud-hotbar').hidden = !visible;
+      this.$('hotbar-wrap').hidden = !visible;
+      this.$('virtual-joystick').hidden = !visible || !this.app.state?.virtualJoystick;
       if (visible) this.refreshHud(true);
     }
 
@@ -122,7 +185,67 @@
       return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     }
 
-    // Surgical HUD update: NO DOM thrashing unless hotbar signature changes!
+    // ---- CITY PROLOGUE ----
+    startPrologue() {
+      this.prologueIdx = 0;
+      this.$('prologue-overlay').hidden = false;
+      this.renderPrologueBeat();
+      FG.audio.alarm();
+    }
+
+    renderPrologueBeat() {
+      const beat = PROLOGUE_BEATS[this.prologueIdx];
+      const ov = this.$('prologue-overlay');
+      ov.className = `prologue-overlay bg-${beat.bg}`;
+      this.$('prologue-time').textContent = beat.time;
+      this.$('prologue-icon').textContent = beat.icon;
+      this.$('prologue-title').textContent = beat.title;
+      this.$('prologue-text').textContent = beat.text;
+      const msgEl = this.$('prologue-msg');
+      if (beat.msg) { msgEl.hidden = false; msgEl.textContent = beat.msg; }
+      else msgEl.hidden = true;
+
+      const careersEl = this.$('prologue-careers');
+      if (beat.id === 'night') {
+        careersEl.hidden = false;
+        careersEl.innerHTML = Object.values(CAREERS).map((c) => `
+          <button type="button" class="career-option ${this.app.state.career === c.id ? 'selected' : ''}" data-career="${c.id}">
+            <strong>${c.name}</strong><div style="font-size:12px;opacity:0.86;">${c.desc}</div>
+          </button>
+        `).join('');
+        careersEl.querySelectorAll('[data-career]').forEach((b) => {
+          b.addEventListener('click', () => {
+            FG.audio.click();
+            this.app.state.career = b.getAttribute('data-career');
+            this.renderPrologueBeat();
+          });
+        });
+      } else careersEl.hidden = true;
+      this.$('btn-prologue-next').textContent = beat.btn;
+    }
+
+    advancePrologue() {
+      if (this.prologueIdx < PROLOGUE_BEATS.length - 1) {
+        this.prologueIdx += 1;
+        const b = PROLOGUE_BEATS[this.prologueIdx];
+        if (b.id === 'tunnel') FG.audio.birds();
+        else FG.audio.msgPing();
+        this.renderPrologueBeat();
+      } else {
+        this.finishPrologue();
+      }
+    }
+
+    finishPrologue() {
+      this.$('prologue-overlay').hidden = true;
+      this.app.state.prologueDone = true;
+      FG.world.saveGame(this.app.state);
+      FG.audio.birds();
+      this.showHud(true);
+      this.toast('大巴驶出隧道——欢迎回到晴风小牧场！先去院子里走走吧。');
+    }
+
+    // ---- SURGICAL HUD REFRESH (NO DOM THRASHING!) ----
     refreshHud(forceHotbar = false) {
       const s = this.app.state;
       if (!s) return;
@@ -150,11 +273,11 @@
       this.$('hud-pages').textContent = `残页 ${s.windPages.length}/7`;
       this.$('hud-gold').textContent = `${s.gold}G`;
       this.$('hud-hay').textContent = `${s.hay}`;
+      this.$('hud-mood').textContent = `${Math.round(s.mood ?? 72)}`;
 
-      // Weekend Market button visibility
       this.$('btn-open-market').hidden = !FG.world.isMarketDay(s);
+      this.$('virtual-joystick').hidden = this.app.onTitleScreen || this.hasOpenDialog() || !s.virtualJoystick;
 
-      // Active buff badge
       const buffEl = this.$('hud-buff-pill');
       const buffs = [];
       if (s.buffs.speed > 0) buffs.push(`轻快 ${Math.ceil(s.buffs.speed)}s`);
@@ -163,10 +286,30 @@
       if (buffs.length > 0) { buffEl.hidden = false; buffEl.textContent = `✨ ${buffs[0]}`; }
       else buffEl.hidden = true;
 
-      this.$('orders-dot').hidden = !s.orders.some((o) => FG.world.canCompleteOrder(s, o));
+      this.$('orders-dot').hidden = s.day === 1 || !s.orders.some((o) => FG.world.canCompleteOrder(s, o));
       this.$('craft-dot').hidden = !Object.values(s.stations).some((st) => !!st.ready);
+      this.$('phone-dot').hidden = !(s.phoneMessages?.some((m) => m.day === s.day));
 
-      // Update Hotbar ONLY when something inside it actually changed!
+      // Day 1 Onboarding Suggestion Card
+      const ob = this.$('onboarding-card');
+      if (s.day === 1 && !this.hideOnboarding && !this.app.onTitleScreen && !this.hasOpenDialog() && !this.app.layoutMode) {
+        const chatted = (s.todayLog?.chatted || []).length > 0;
+        const tilled = (s.todayLog?.tilledCount || 0) > 0 || (s.todayLog?.harvested || []).length > 0;
+        const planted = (s.todayLog?.plantedCount || 0) > 0 || (s.todayLog?.wateredCount || 0) > 0;
+        const cooked = (s.todayLog?.cooked || []).length > 0;
+        ob.hidden = false;
+        this.$('onboarding-list').innerHTML = [
+          [chatted, '找铃兰或团长打个招呼'],
+          [tilled, '收熟萝卜 / 翻一小块地'],
+          [planted, '播一颗种子并浇水'],
+          [cooked, '去暖心小炉做一顿热饭'],
+          [false, '回农舍安心睡一觉'],
+        ].map(([d, t]) => `<span class="${d ? 'done' : ''}">${d ? '✓' : '○'} ${t}</span>`).join('');
+      } else {
+        ob.hidden = true;
+      }
+
+      // Hotbar diff update
       const slots = FG.entities.getHotbarSlots(s);
       const sig = `${s.selectedSlot}|${slots.map((x) => `${x.id}:${x.name}:${x.count ?? ''}`).join(',')}`;
       if (forceHotbar || sig !== this.lastHotbarSig) {
@@ -191,7 +334,6 @@
         });
       }
 
-      // In-place craft timer update (NO innerHTML wipe!)
       if (this.$('modal-craft').open) this.updateCraftTimerInPlace();
     }
 
@@ -216,10 +358,129 @@
       }
     }
 
-    updateContextHint(text) {
+    updateContextHint(act) {
       const el = this.$('context-hint');
-      if (!text || this.hasOpenDialog() || this.app.onTitleScreen || this.app.layoutMode) el.hidden = true;
-      else { el.hidden = false; el.textContent = `[空格/左键] ${text}`; }
+      const touchBtn = this.$('touch-action-btn');
+      const show = !!act && !this.hasOpenDialog() && !this.app.onTitleScreen && !this.app.layoutMode;
+      if (!show) {
+        el.hidden = true;
+        touchBtn.hidden = true;
+      } else {
+        el.hidden = false;
+        el.textContent = `[空格/左键] ${act.label}`;
+        touchBtn.hidden = false;
+        touchBtn.textContent = act.shortBtn || act.label.split(' ')[0].slice(0, 6);
+      }
+    }
+
+    // ---- NPC CHAT & GIFTING ----
+    openNpcChat(npcId) {
+      const s = this.app.state;
+      const def = CHARACTERS[npcId];
+      const npc = s.npcs?.[npcId];
+      if (!def || !npc) return;
+      this.activeNpcId = npcId;
+      FG.audio.chat();
+
+      if (!npc.chattedToday) {
+        npc.chattedToday = true;
+        npc.friendship = Math.min(100, npc.friendship + 12);
+        s.mood = Math.min(100, (s.mood || 70) + 6);
+        if (s.todayLog && !s.todayLog.chatted.includes(npcId)) s.todayLog.chatted.push(npcId);
+        this.toast(`和「${def.name}」聊了会儿天，好感 +12 · 心情 +6！`);
+      }
+
+      const hearts = Math.min(5, Math.floor(npc.friendship / 20));
+      this.$('npc-dialog-title').textContent = `${def.name} · ${def.role}`;
+      this.$('npc-portrait').src = FG.sprites.portraitUrls[npcId] || '';
+      this.$('npc-speaker').textContent = def.name;
+      this.$('npc-hearts').textContent = `${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}`;
+      this.$('npc-text').textContent = FG.world.getNpcDialogue(s, npcId);
+      this.$('npc-gift-bar').innerHTML = '';
+      this.refreshHud();
+      const d = this.$('modal-npc');
+      if (!d.open) d.showModal();
+    }
+
+    renderNpcGiftBar(npcId) {
+      const s = this.app.state;
+      const def = CHARACTERS[npcId];
+      const npc = s.npcs?.[npcId];
+      const bar = this.$('npc-gift-bar');
+      if (npc.giftedToday) {
+        bar.innerHTML = `<span class="badge green">今天已经送过礼物啦～</span>`;
+        return;
+      }
+      if (s.bag.length === 0) {
+        bar.innerHTML = `<span class="badge">背包里还没有可以送的小礼物哦</span>`;
+        return;
+      }
+      bar.innerHTML = s.bag.slice(0, 6).map((row) => `
+        <button type="button" class="wood-btn small-btn" data-gift="${row.id}|${row.quality}">
+          送 ${ITEMS[row.id]?.name || row.id}
+        </button>
+      `).join('');
+      bar.querySelectorAll('[data-gift]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [id, qs] = btn.getAttribute('data-gift').split('|');
+          if (!FG.world.removeBagItem(s, id, Number(qs), 1)) return;
+          npc.giftedToday = true;
+          const isFav = def.favs?.includes(id);
+          const isLike = def.likes?.includes(id);
+          const gain = isFav ? 28 : isLike ? 18 : 10;
+          npc.friendship = Math.min(100, npc.friendship + gain);
+          s.mood = Math.min(100, (s.mood || 70) + (isFav ? 10 : 5));
+          FG.audio.heart();
+          this.$('npc-text').textContent = isFav
+            ? `哇！竟然是${ITEMS[id].name}！这正是我最喜欢的，太谢谢你啦！`
+            : `收下啦，你真用心！`;
+          const hearts = Math.min(5, Math.floor(npc.friendship / 20));
+          this.$('npc-hearts').textContent = `${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}`;
+          bar.innerHTML = `<span class="badge pink">好感 +${gain}！</span>`;
+          this.refreshHud();
+        });
+      });
+    }
+
+    // ---- MORNING PHONE MESSAGES ----
+    openPhone() {
+      const s = this.app.state;
+      const msgs = s.phoneMessages || [];
+      this.$('phone-body').innerHTML = msgs.map((m) => `
+        <div class="msg-item ${m.tag}">
+          <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:3px;">
+            <span>${m.from}</span><span style="font-size:11px;opacity:0.65;">第 ${m.day} 天</span>
+          </div>
+          <div>${m.text}</div>
+        </div>
+      `).join('');
+      const d = this.$('modal-phone');
+      if (!d.open) d.showModal();
+    }
+
+    // ---- WINTER FINALE 3 ACTIVE CHOICES ----
+    openEndingChoices() {
+      const body = this.$('ending-body');
+      body.innerHTML = `<div class="empty-note" style="font-size:13px;">风车重新转起来了，城里的邀请也刚好发到手机上。这一次，你来决定接下来的节奏——<strong>任何选择都不会锁定继续游玩。</strong></div>`
+        + ENDING_CHOICES.map((c) => `
+          <div class="item-card">
+            <div class="item-meta">
+              <div class="item-title">${c.title}</div>
+              <div class="item-desc">${c.desc}</div>
+            </div>
+            <button type="button" class="wood-btn small-btn primary-btn" data-end="${c.id}">选这个</button>
+          </div>
+        `).join('');
+      body.querySelectorAll('[data-end]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ch = ENDING_CHOICES.find((x) => x.id === btn.getAttribute('data-end'));
+          this.app.state.endingChoice = ch.id;
+          this.$('modal-ending').close();
+          this.showDialogue([{ speaker: 'maiya', text: ch.epilogue }], `尾声 · ${ch.title}`, '恭喜通关！晴风自由季永久开启');
+          FG.world.saveGame(this.app.state);
+        });
+      });
+      this.$('modal-ending').showModal();
     }
 
     // ---- STORY DIALOGUE ----
@@ -231,15 +492,13 @@
         const ch = CHAPTERS[chId];
         if (ch) {
           s.chaptersDone[chId] = true;
-          this.showDialogue(ch.lines, ch.title, ch.perk || '');
+          this.showDialogue(ch.lines, ch.title, ch.perk || '', chId === 'finale');
         }
       }
     }
 
-    showDialogue(lines, title = '晴风小剧场', perk = '') {
-      this.dialogueLines = lines;
-      this.dialogueIdx = 0;
-      this.dialoguePerk = perk;
+    showDialogue(lines, title = '晴风小剧场', perk = '', isFinale = false) {
+      this.dialogueLines = lines; this.dialogueIdx = 0; this.dialoguePerk = perk; this._afterFinale = isFinale;
       this.$('story-title').textContent = title;
       this.renderDialogueLine();
       const d = this.$('modal-story');
@@ -247,47 +506,49 @@
     }
 
     renderDialogueLine() {
-      const line = this.dialogueLines[this.dialogueIdx];
-      if (!line) return;
+      const line = this.dialogueLines[this.dialogueIdx]; if (!line) return;
       const ch = CHARACTERS[line.speaker] || CHARACTERS.maiya;
       this.$('story-portrait').src = FG.sprites.portraitUrls[ch.id] || '';
       this.$('story-speaker').textContent = ch.name;
       this.$('story-text').textContent = line.text;
       const isLast = this.dialogueIdx >= this.dialogueLines.length - 1;
       const perkEl = this.$('story-perk');
-      if (isLast && this.dialoguePerk) {
-        perkEl.hidden = false; perkEl.textContent = `🌟 ${this.dialoguePerk}`;
-      } else perkEl.hidden = true;
+      if (isLast && this.dialoguePerk) { perkEl.hidden = false; perkEl.textContent = `🌟 ${this.dialoguePerk}`; }
+      else perkEl.hidden = true;
       this.$('btn-story-next').textContent = isLast ? '收下心意' : '下一句';
     }
 
     advanceDialogue() {
       FG.audio.click();
       if (this.dialogueIdx < this.dialogueLines.length - 1) {
-        this.dialogueIdx += 1;
-        this.renderDialogueLine();
+        this.dialogueIdx += 1; this.renderDialogueLine();
       } else {
         this.$('modal-story').close();
-        setTimeout(() => this.checkPendingStory(), 220);
+        if (this._afterFinale && !this.app.state.endingChoice) {
+          this._afterFinale = false;
+          setTimeout(() => this.openEndingChoices(), 200);
+        } else {
+          setTimeout(() => this.checkPendingStory(), 220);
+        }
       }
     }
 
-    // ---- LAYOUT / DECORATION MODE ----
+    // ---- LAYOUT MODE ----
     toggleLayoutMode(force) {
       const next = force !== undefined ? force : !this.app.layoutMode;
       this.app.layoutMode = next;
       this.$('layout-bar').hidden = !next;
-      this.$('hud-hotbar').hidden = next;
+      this.$('hotbar-wrap').hidden = next;
       if (next) {
         this.app.layoutTool = 'pickup';
         this.renderLayoutBar();
-        this.toast('点击空地放置，点击已有装饰或洒水器收回背包！');
+        this.toast('点击空地放置，点击已有装饰或洒水器收回！');
       }
     }
 
     renderLayoutBar() {
       const s = this.app.state;
-      const items = [{ id: 'pickup', label: '收回移动', count: '↩' }];
+      const items = [{ id: 'pickup', label: '收回', count: '↩' }];
       if ((s.sprinklerInventory || 0) > 0) items.push({ id: 'sprinkler', label: '洒水器', count: s.sprinklerInventory });
       for (const dec of SHOP_DECORS) {
         const cnt = s.decorInventory[dec.id] || 0;
@@ -295,16 +556,10 @@
       }
       const wrap = this.$('layout-items');
       wrap.innerHTML = items.map((it) => `
-        <button type="button" class="wood-btn small-btn ${this.app.layoutTool === it.id ? 'primary-btn' : ''}" data-ltool="${it.id}">
-          ${it.label} (${it.count})
-        </button>
+        <button type="button" class="wood-btn small-btn ${this.app.layoutTool === it.id ? 'primary-btn' : ''}" data-ltool="${it.id}">${it.label}(${it.count})</button>
       `).join('');
       wrap.querySelectorAll('[data-ltool]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          FG.audio.click();
-          this.app.layoutTool = btn.getAttribute('data-ltool');
-          this.renderLayoutBar();
-        });
+        btn.addEventListener('click', () => { FG.audio.click(); this.app.layoutTool = btn.getAttribute('data-ltool'); this.renderLayoutBar(); });
       });
     }
 
@@ -313,356 +568,207 @@
       const tool = this.app.layoutTool;
       if (tool === 'pickup') {
         const spIdx = s.sprinklers.findIndex((x) => x.x === tx && x.y === ty);
-        if (spIdx !== -1) {
-          s.sprinklers.splice(spIdx, 1);
-          s.sprinklerInventory = (s.sprinklerInventory || 0) + 1;
-          FG.audio.click(); this.renderLayoutBar(); this.refreshHud(true);
-          return this.toast('已收回竹筒洒水器！');
-        }
+        if (spIdx !== -1) { s.sprinklers.splice(spIdx, 1); s.sprinklerInventory = (s.sprinklerInventory || 0) + 1; FG.audio.click(); this.renderLayoutBar(); this.refreshHud(true); return this.toast('已收回竹筒洒水器！'); }
         const dIdx = s.decors.findIndex((x) => x.x === tx && x.y === ty);
-        if (dIdx !== -1) {
-          const removed = s.decors.splice(dIdx, 1)[0];
-          s.decorInventory[removed.id] = (s.decorInventory[removed.id] || 0) + 1;
-          FG.audio.click(); this.renderLayoutBar();
-          return this.toast('已收回装饰到布置栏！');
-        }
+        if (dIdx !== -1) { const rm = s.decors.splice(dIdx, 1)[0]; s.decorInventory[rm.id] = (s.decorInventory[rm.id] || 0) + 1; FG.audio.click(); this.renderLayoutBar(); return this.toast('已收回装饰！'); }
         return;
       }
-      if (FG.world.isBlocked(s, tx, ty, false)) {
-        FG.audio.error(); return this.toast('这里有障碍物，换一格绿框位置试试！');
-      }
+      if (FG.world.isBlocked(s, tx, ty, false)) { FG.audio.error(); return this.toast('这里有障碍物，换个绿框位置试试！'); }
       if (tool === 'sprinkler') {
         if ((s.sprinklerInventory || 0) <= 0) return;
-        s.sprinklerInventory -= 1;
-        s.sprinklers.push({ x: tx, y: ty });
-        FG.world.applySprinklers(s);
-        FG.audio.water();
+        s.sprinklerInventory -= 1; s.sprinklers.push({ x: tx, y: ty });
+        FG.world.applySprinklers(s); FG.audio.water();
         if (s.sprinklerInventory === 0) this.app.layoutTool = 'pickup';
-        this.renderLayoutBar(); this.refreshHud(true);
-        return this.toast('已放置竹筒洒水器！');
+        this.renderLayoutBar(); this.refreshHud(true); return this.toast('已放置竹筒洒水器！');
       }
       if ((s.decorInventory[tool] || 0) > 0 && !s.decors.some((d) => d.x === tx && d.y === ty)) {
-        s.decorInventory[tool] -= 1;
-        s.decors.push({ id: tool, x: tx, y: ty });
-        FG.audio.place();
+        s.decorInventory[tool] -= 1; s.decors.push({ id: tool, x: tx, y: ty }); FG.audio.place();
         if (s.decorInventory[tool] === 0) this.app.layoutTool = 'pickup';
         this.renderLayoutBar();
       }
     }
 
-    // ---- ORDERS & INSTANT SELL ----
-    openOrders() {
-      this.renderOrders();
-      const d = this.$('modal-orders');
-      if (!d.open) d.showModal();
-    }
-
+    // ---- ORDERS, CRAFT, MARKET, SHOP ----
+    openOrders() { this.renderOrders(); const d = this.$('modal-orders'); if (!d.open) d.showModal(); }
     renderOrders() {
       const s = this.app.state;
-      this.$('orders-tabs').querySelectorAll('.tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-tab') === this.ordersTab);
-      });
+      this.$('orders-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === this.ordersTab));
       const body = this.$('orders-body');
-
       if (this.ordersTab === 'orders') {
         const allDone = s.orders.every((o) => o.done);
         let html = `<div class="settings-row" style="font-size:12px;">
-          <span>仅根据你已解锁的动物/作物生成委托！<strong>金蛋/星奶自动兼容且收益 ×1.5</strong></span>
-          <label style="white-space:nowrap;font-weight:700;cursor:pointer;">
-            <input type="checkbox" id="chk-prefer-normal" ${s.preferNormal ? 'checked' : ''}> 优先用普通蛋奶
-          </label>
+          <span>金蛋/星奶兼容普通配方且<strong>收益×1.5</strong></span>
+          <label style="white-space:nowrap;font-weight:700;cursor:pointer;"><input type="checkbox" id="chk-prefer-normal" ${s.preferNormal ? 'checked' : ''}> 优先用普通蛋奶</label>
         </div>`;
-
         html += s.orders.map((ord) => {
           const can = FG.world.canCompleteOrder(s, ord);
           const reqHtml = Object.entries(ord.items).map(([id, need]) => {
             const have = FG.world.getBagCount(s, id, true);
             return `<span class="badge ${have >= need ? 'green' : ''}">${ITEMS[id].name} ${have}/${need}</span>`;
           }).join(' ');
-          return `
-            <div class="item-card ${ord.done ? 'done' : ''}">
-              <div class="item-icon-box">${this.iconImg(ord.done ? 'badge' : Object.keys(ord.items)[0])}</div>
-              <div class="item-meta">
-                <div class="item-title">${ord.customer} <span class="badge">${ord.gold}G</span><span class="badge pink">徽章+${ord.badges}</span></div>
-                <div class="item-desc">需求：${reqHtml}</div>
-                ${ord.bonusSeed ? `<div class="item-desc">附赠：${CROPS[ord.bonusSeed].name}种子 ×1</div>` : ''}
-              </div>
-              <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-deliver="${ord.uid}" ${ord.done || !can ? 'disabled' : ''}>${ord.done ? '已完成' : '立刻交付'}</button>
+          return `<div class="item-card ${ord.done ? 'done' : ''}">
+            <div class="item-icon-box">${this.iconImg(ord.done ? 'badge' : Object.keys(ord.items)[0])}</div>
+            <div class="item-meta">
+              <div class="item-title">${ord.customer} <span class="badge">${ord.gold}G</span><span class="badge pink">徽章+${ord.badges}</span></div>
+              <div class="item-desc">需求：${reqHtml}</div>
             </div>
-          `;
-        }).join('');
-
-        if (allDone) {
-          html += `<div class="summary-total">
-            <span>🎉 今日委托圆满！(+60G + 1 徽章已发放)</span>
-            ${!s.ordersRefreshUsedToday ? `<button type="button" class="wood-btn small-btn primary-btn" id="btn-refresh-orders">领取新一批委托</button>` : `<span class="badge green">今日已加单</span>`}
+            <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-deliver="${ord.uid}" ${ord.done || !can ? 'disabled' : ''}>${ord.done ? '已完成' : '交付'}</button>
           </div>`;
+        }).join('');
+        if (allDone) {
+          html += `<div class="summary-total"><span>🎉 今日委托圆满！</span>${!s.ordersRefreshUsedToday ? `<button type="button" class="wood-btn small-btn primary-btn" id="btn-refresh-orders">再领3单</button>` : `<span class="badge green">已加单</span>`}</div>`;
         }
         body.innerHTML = html;
-
         this.$('chk-prefer-normal')?.addEventListener('change', (e) => { s.preferNormal = e.target.checked; });
         this.$('btn-refresh-orders')?.addEventListener('click', () => {
-          s.ordersRefreshUsedToday = true;
-          s.ordersClearBonusClaimed = false;
-          s.orders = FG.world.generateOrders(s, 3);
-          FG.audio.click(); this.renderOrders(); this.refreshHud();
-          this.toast('铃兰又送来了 3 张新委托！');
+          s.ordersRefreshUsedToday = true; s.ordersClearBonusClaimed = false;
+          s.orders = FG.world.generateOrders(s, 3); FG.audio.click(); this.renderOrders(); this.refreshHud();
         });
         body.querySelectorAll('[data-deliver]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const res = FG.world.deliverOrder(s, btn.getAttribute('data-deliver'), this);
             if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
             FG.audio.orderDone();
-            this.toast(`完成委托！+${res.finalGold}G${res.usedGolden ? '（金星加成×1.5!）' : ''}${res.allClearBonus ? ' + 全清礼金60G!' : ''}`);
+            this.toast(`完成委托！+${res.finalGold}G${res.usedGolden ? '（金星×1.5!）' : ''}`);
             this.renderOrders(); this.refreshHud();
             setTimeout(() => this.checkPendingStory(), 150);
           });
         });
       } else {
-        if (s.bag.length === 0) {
-          body.innerHTML = `<div class="empty-note">背包空空的，先去收获作物或料理吧！</div>`; return;
-        }
+        if (s.bag.length === 0) { body.innerHTML = `<div class="empty-note">背包空空的～</div>`; return; }
         body.innerHTML = `<div class="card-grid">${s.bag.map((row) => {
           const item = ITEMS[row.id]; if (!item) return '';
           const unit = Math.round(item.sellPrice * QUALITY_MULT[row.quality || 0]);
-          return `
-            <div class="item-card">
-              <div class="item-icon-box">${this.iconImg(row.id)}</div>
-              <div class="item-meta">
-                <div class="item-title">${item.name}${QUALITY_LABEL[row.quality || 0]} <span class="badge green">×${row.count}</span></div>
-                <div class="item-desc">现卖单价 ${unit}G</div>
-              </div>
-              <button type="button" class="wood-btn small-btn primary-btn" data-sell="${row.id}|${row.quality}">卖1</button>
-            </div>`;
+          return `<div class="item-card"><div class="item-icon-box">${this.iconImg(row.id)}</div>
+            <div class="item-meta"><div class="item-title">${item.name}${QUALITY_LABEL[row.quality || 0]} <span class="badge green">×${row.count}</span></div><div class="item-desc">单价 ${unit}G</div></div>
+            <button type="button" class="wood-btn small-btn primary-btn" data-sell="${row.id}|${row.quality}">卖1</button></div>`;
         }).join('')}</div>`;
         body.querySelectorAll('[data-sell]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const [id, qs] = btn.getAttribute('data-sell').split('|'); const q = Number(qs);
             if (!FG.world.removeBagItem(s, id, q, 1)) return;
-            s.gold += Math.round(ITEMS[id].sellPrice * QUALITY_MULT[q]);
-            FG.audio.coin(); this.renderOrders(); this.refreshHud();
+            s.gold += Math.round(ITEMS[id].sellPrice * QUALITY_MULT[q]); FG.audio.coin(); this.renderOrders(); this.refreshHud();
           });
         });
       }
     }
 
-    // ---- ANIMATED WORKSHOP (in-place timer update!) ----
-    openCraft(stationId) {
-      if (stationId) this.craftTab = stationId;
-      this.renderCraft();
-      const d = this.$('modal-craft');
-      if (!d.open) d.showModal();
-    }
-
+    openCraft(stationId) { if (stationId) this.craftTab = stationId; this.renderCraft(); const d = this.$('modal-craft'); if (!d.open) d.showModal(); }
     updateCraftTimerInPlace() {
-      const s = this.app.state;
-      const st = s.stations[this.craftTab];
-      const timerEl = this.$('craft-timer-text');
+      const s = this.app.state; const st = s.stations[this.craftTab]; const timerEl = this.$('craft-timer-text');
       if (st?.recipeId && !st.ready && timerEl) {
-        const left = Math.max(0, Math.ceil(st.duration - st.elapsed));
-        const pct = Math.min(100, Math.round((st.elapsed / st.duration) * 100));
-        timerEl.textContent = `${pct}% · 剩余 ${left}s`;
-      } else if ((st?.ready && !this.$('btn-collect-station')) || (!st?.recipeId && timerEl)) {
-        this.renderCraft(); // only re-render on state transition!
-      }
+        timerEl.textContent = `${Math.min(100, Math.round((st.elapsed / st.duration) * 100))}% · 剩余 ${Math.max(0, Math.ceil(st.duration - st.elapsed))}s`;
+      } else if ((st?.ready && !this.$('btn-collect-station')) || (!st?.recipeId && timerEl)) this.renderCraft();
     }
-
     renderCraft() {
-      const s = this.app.state;
-      const lv = FG.world.getFarmLevel(s.badges).level;
-      this.$('craft-tabs').querySelectorAll('.tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-tab') === this.craftTab);
-      });
-      const st = s.stations[this.craftTab];
-      const stDef = STATIONS[this.craftTab];
+      const s = this.app.state; const lv = FG.world.getFarmLevel(s.badges).level;
+      this.$('craft-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === this.craftTab));
+      const st = s.stations[this.craftTab]; const stDef = STATIONS[this.craftTab];
       const recipes = RECIPES.filter((r) => r.station === this.craftTab);
-
-      let statusHtml = `<div class="summary-line"><span><strong>${stDef.name}</strong>：${stDef.desc}</span><span class="badge green">空闲中</span></div>`;
-      if (st.ready) {
-        statusHtml = `<div class="summary-total">
-          <span>✨ 已做好：${ITEMS[st.ready.itemId].name}${QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}</span>
-          <button type="button" class="wood-btn small-btn primary-btn" id="btn-collect-station">立刻领取</button>
-        </div>`;
-      } else if (st.recipeId) {
+      let statusHtml = `<div class="summary-line"><span><strong>${stDef.name}</strong>：${stDef.desc}</span><span class="badge green">空闲</span></div>`;
+      if (st.ready) statusHtml = `<div class="summary-total"><span>✨ 已做好：${ITEMS[st.ready.itemId].name}${QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}</span><button type="button" class="wood-btn small-btn primary-btn" id="btn-collect-station">领取</button></div>`;
+      else if (st.recipeId) {
         const r = RECIPES.find((x) => x.id === st.recipeId);
-        const left = Math.max(0, Math.ceil(st.duration - st.elapsed));
-        const pct = Math.min(100, Math.round((st.elapsed / st.duration) * 100));
-        statusHtml = `<div class="summary-line">
-          <span>制作中：<strong>${ITEMS[r.output].name}${QUALITY_LABEL[st.quality || 0]}</strong></span>
-          <span id="craft-timer-text">${pct}% · 剩余 ${left}s</span>
-        </div>`;
+        statusHtml = `<div class="summary-line"><span>制作中：<strong>${ITEMS[r.output].name}</strong></span><span id="craft-timer-text">${Math.round((st.elapsed / st.duration) * 100)}% · 剩余 ${Math.ceil(st.duration - st.elapsed)}s</span></div>`;
       }
-
-      const listHtml = `<div class="card-grid">${recipes.map((r) => {
+      this.$('craft-body').innerHTML = statusHtml + `<div class="card-grid">${recipes.map((r) => {
         const locked = lv < r.unlockLevel;
         const can = !locked && !st.recipeId && !st.ready && Object.entries(r.inputs).every(([id, n]) => FG.world.getBagCount(s, id, true) >= n);
-        const inpText = Object.entries(r.inputs).map(([id, n]) => {
-          const have = FG.world.getBagCount(s, id, true);
-          return `<span class="badge ${have >= n ? 'green' : ''}">${ITEMS[id].name} ${have}/${n}</span>`;
-        }).join(' ');
-        return `<div class="item-card" style="${locked ? 'opacity:0.65;background:#f2ece2;' : ''}">
-          <div class="item-icon-box">${this.iconImg(r.output)}</div>
-          <div class="item-meta">
-            <div class="item-title">${ITEMS[r.output].name} ×${r.outCount} <span class="badge">${r.duration}s</span> ${locked ? `<span class="badge pink">Lv.${r.unlockLevel}解锁</span>` : ''}</div>
-            <div class="item-desc">${inpText}</div>
-          </div>
-          <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-craft="${r.id}" ${!can ? 'disabled' : ''}>制作</button>
-        </div>`;
+        const inp = Object.entries(r.inputs).map(([id, n]) => `<span class="badge ${FG.world.getBagCount(s, id, true) >= n ? 'green' : ''}">${ITEMS[id].name} ${FG.world.getBagCount(s, id, true)}/${n}</span>`).join(' ');
+        return `<div class="item-card" style="${locked ? 'opacity:0.65;' : ''}"><div class="item-icon-box">${this.iconImg(r.output)}</div>
+          <div class="item-meta"><div class="item-title">${ITEMS[r.output].name} ×${r.outCount} <span class="badge">${r.duration}s</span> ${locked ? `<span class="badge pink">Lv.${r.unlockLevel}</span>` : ''}</div><div class="item-desc">${inp}</div></div>
+          <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-craft="${r.id}" ${!can ? 'disabled' : ''}>制作</button></div>`;
       }).join('')}</div>`;
-      this.$('craft-body').innerHTML = statusHtml + listHtml;
-
       this.$('btn-collect-station')?.addEventListener('click', () => {
         const got = FG.world.collectStation(s, this.craftTab);
         if (got) {
-          FG.audio.harvest();
-          this.toast(`收到「${ITEMS[got.itemId].name}${QUALITY_LABEL[got.quality]}」×${got.count}！`);
+          FG.audio.harvest(); s.mood = Math.min(100, (s.mood || 70) + 10);
+          if (s.todayLog) s.todayLog.cooked.push(ITEMS[got.itemId].name);
+          this.toast(`收到「${ITEMS[got.itemId].name}」×${got.count}！`);
           FG.world.checkStoryProgress(s, this); this.renderCraft(); this.refreshHud();
-          setTimeout(() => this.checkPendingStory(), 150);
         }
       });
       this.$('craft-body').querySelectorAll('[data-craft]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const res = FG.world.startRecipe(s, btn.getAttribute('data-craft'));
           if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
-          FG.audio.sizzle();
-          this.toast(`开始制作「${ITEMS[res.recipe.output].name}」${res.usedGolden ? '（星光升阶！）' : ''}～`);
-          this.renderCraft(); this.refreshHud();
+          FG.audio.sizzle(); this.renderCraft(); this.refreshHud();
         });
       });
     }
 
-    // ---- WEEKEND MARKET (Captain Orange Cat!) ----
     openMarket() {
-      const s = this.app.state;
-      const hots = s.marketHotItems || [];
-      let html = `<div class="story-content" style="padding:8px 0 12px;">
-        <img src="${FG.sprites.portraitUrls.captain}" class="story-portrait" style="width:52px;height:52px;" alt="">
-        <div class="story-text" style="font-size:13px;">喵呜～ 今天是<strong>晴风周末集市</strong>！热门收购 <strong>${hots.map((k) => ITEMS[k]?.name || k).join('、')}</strong>（<strong>1.4× 高价！</strong>）。累计集市营业额：<strong>${s.marketGoldEarned}G</strong></div>
-      </div>`;
-
-      html += `<div class="card-grid">
-        <div class="item-card">
-          <div class="item-icon-box">${this.iconImg('golden_egg')}</div>
-          <div class="item-meta">
-            <div class="item-title">团长稀有彩蛋 <span class="badge pink">必出焦糖小鸡</span></div>
-            <div class="item-desc">领养 1 只焦糖棕小鸡！</div>
-          </div>
-          <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 220 ? 'unaffordable' : ''}" id="btn-buy-rare-chicken">220G</button>
-        </div>
+      const s = this.app.state; const hots = s.marketHotItems || [];
+      let html = `<div class="story-content" style="padding:8px 0 12px;"><img src="${FG.sprites.portraitUrls.captain}" class="story-portrait" style="width:52px;height:52px;" alt="">
+        <div class="story-text" style="font-size:13px;">喵呜～ 今天热门收购 <strong>${hots.map((k) => ITEMS[k]?.name || k).join('、')}</strong>（<strong>1.4×</strong>）。累计集市：<strong>${s.marketGoldEarned}G</strong></div></div>
+        <div class="card-grid"><div class="item-card"><div class="item-icon-box">${this.iconImg('golden_egg')}</div>
+        <div class="item-meta"><div class="item-title">稀有彩蛋 <span class="badge pink">必出焦糖小鸡</span></div></div>
+        <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 220 ? 'unaffordable' : ''}" id="btn-buy-rare-chicken">220G</button></div>
         ${s.bag.map((row) => {
           const it = ITEMS[row.id]; if (!it) return '';
           const hot = hots.includes(row.id);
-          const price = Math.round(it.sellPrice * QUALITY_MULT[row.quality || 0] * (hot ? 1.4 : 1.0));
-          return `<div class="item-card ${hot ? 'done' : ''}">
-            <div class="item-icon-box">${this.iconImg(row.id)}</div>
-            <div class="item-meta">
-              <div class="item-title">${it.name}${QUALITY_LABEL[row.quality]} ${hot ? '<span class="badge pink">热门1.4x</span>' : ''} <span class="badge green">×${row.count}</span></div>
-              <div class="item-desc">集市收购 ${price}G</div>
-            </div>
-            <button type="button" class="wood-btn small-btn primary-btn" data-msell="${row.id}|${row.quality}|${price}">卖出</button>
-          </div>`;
-        }).join('')}
-      </div>`;
-
+          const price = Math.round(it.sellPrice * QUALITY_MULT[row.quality || 0] * (hot ? 1.4 : 1));
+          return `<div class="item-card ${hot ? 'done' : ''}"><div class="item-icon-box">${this.iconImg(row.id)}</div>
+            <div class="item-meta"><div class="item-title">${it.name}${QUALITY_LABEL[row.quality]} ${hot ? '<span class="badge pink">1.4x</span>' : ''} ×${row.count}</div><div class="item-desc">${price}G</div></div>
+            <button type="button" class="wood-btn small-btn primary-btn" data-msell="${row.id}|${row.quality}|${price}">卖1</button></div>`;
+        }).join('')}</div>`;
       this.$('market-body').innerHTML = html;
       this.$('btn-buy-rare-chicken')?.addEventListener('click', () => {
         if (s.gold < 220) { FG.audio.error(); return this.toast('金币不足 220G！'); }
-        const cur = s.animals.filter((a) => a.kind === 'chicken').length;
-        if (cur >= FG.world.animalCap(s, 'chicken')) { FG.audio.error(); return this.toast('鸡舍满啦！'); }
-        s.gold -= 220;
-        const a = FG.world.spawnAnimal(s, 'chicken', { variant: 'caramel' });
-        FG.audio.goal(); this.toast(`迎来稀有焦糖小鸡「${a.name}」！`);
-        this.openMarket(); this.refreshHud();
+        if (s.animals.filter((a) => a.kind === 'chicken').length >= FG.world.animalCap(s, 'chicken')) { FG.audio.error(); return this.toast('鸡舍满啦！'); }
+        s.gold -= 220; const a = FG.world.spawnAnimal(s, 'chicken', { variant: 'caramel' });
+        FG.audio.goal(); this.toast(`迎来焦糖小鸡「${a.name}」！`); this.openMarket(); this.refreshHud();
       });
       this.$('market-body').querySelectorAll('[data-msell]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const [id, qs, ps] = btn.getAttribute('data-msell').split('|');
           if (!FG.world.removeBagItem(s, id, Number(qs), 1)) return;
-          const earn = Number(ps); s.gold += earn; s.marketGoldEarned += earn;
-          FG.audio.coin();
-          FG.world.checkStoryProgress(s, this);
-          this.openMarket(); this.refreshHud();
-          setTimeout(() => this.checkPendingStory(), 150);
+          s.gold += Number(ps); s.marketGoldEarned += Number(ps); FG.audio.coin();
+          FG.world.checkStoryProgress(s, this); this.openMarket(); this.refreshHud();
         });
       });
-      const d = this.$('modal-market');
-      if (!d.open) d.showModal();
+      const d = this.$('modal-market'); if (!d.open) d.showModal();
     }
 
-    // ---- SHOP ----
-    openShop() {
-      this.renderShop();
-      const d = this.$('modal-shop');
-      if (!d.open) d.showModal();
-    }
-
+    openShop() { this.renderShop(); const d = this.$('modal-shop'); if (!d.open) d.showModal(); }
     renderShop() {
-      const s = this.app.state;
-      this.$('shop-gold').textContent = `${s.gold}G`;
-      this.$('shop-tabs').querySelectorAll('.tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-tab') === this.shopTab);
-      });
+      const s = this.app.state; this.$('shop-gold').textContent = `${s.gold}G`;
+      this.$('shop-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === this.shopTab));
       const body = this.$('shop-body');
-
       if (this.shopTab === 'seeds') {
         body.innerHTML = `<div class="card-grid">${Object.values(CROPS).map((c) => `
-          <div class="item-card">
-            <div class="item-icon-box">${this.iconImg(`seed_${c.id}`)}</div>
-            <div class="item-meta">
-              <div class="item-title">${c.name} <span class="badge">${c.growDays}天</span><span class="badge green">持有${s.seeds[c.id] || 0}</span></div>
-              <div class="item-desc">${c.desc}</div>
-            </div>
-            <button type="button" class="wood-btn small-btn ${s.gold < c.seedPrice ? 'unaffordable' : ''}" data-buy-seed="${c.id}">${c.seedPrice}G</button>
-          </div>`).join('')}</div>`;
+          <div class="item-card"><div class="item-icon-box">${this.iconImg(`seed_${c.id}`)}</div>
+            <div class="item-meta"><div class="item-title">${c.name} <span class="badge">${c.growDays}天</span><span class="badge green">持有${s.seeds[c.id] || 0}</span></div><div class="item-desc">${c.desc}</div></div>
+            <button type="button" class="wood-btn small-btn ${s.gold < c.seedPrice ? 'unaffordable' : ''}" data-buy-seed="${c.id}">${c.seedPrice}G</button></div>`).join('')}</div>`;
         body.querySelectorAll('[data-buy-seed]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const c = CROPS[btn.getAttribute('data-buy-seed')];
             if (s.gold < c.seedPrice) { FG.audio.error(); return this.toast('金币不足！'); }
-            s.gold -= c.seedPrice; s.seeds[c.id] = (s.seeds[c.id] || 0) + 1;
-            s.activeSeed = c.id; s.selectedSlot = 3;
+            s.gold -= c.seedPrice; s.seeds[c.id] = (s.seeds[c.id] || 0) + 1; s.activeSeed = c.id; s.selectedSlot = 3;
             FG.audio.coin(); this.renderShop(); this.refreshHud(true);
           });
         });
       } else if (this.shopTab === 'animals') {
-        const chC = s.animals.filter((a) => a.kind === 'chicken').length;
-        const cwC = s.animals.filter((a) => a.kind === 'cow').length;
         body.innerHTML = `<div class="card-grid">
-          <div class="item-card">
-            <div class="item-icon-box">${this.iconImg('chicken_cream')}</div>
-            <div class="item-meta">
-              <div class="item-title">领养小鸡 <span class="badge">${chC}/${FG.world.animalCap(s, 'chicken')}</span></div>
-              <div class="item-desc">随机性格 + 3种毛色。鸡舍前窝可免费孵蛋！</div>
-            </div>
-            <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 120 ? 'unaffordable' : ''}" data-adopt="chicken">120G</button>
-          </div>
-          <div class="item-card">
-            <div class="item-icon-box">${this.iconImg('cow_holstein')}</div>
-            <div class="item-meta">
-              <div class="item-title">领养小牛 <span class="badge">${cwC}/${FG.world.animalCap(s, 'cow')}</span></div>
-              <div class="item-desc">产鲜奶与云朵星奶，含稀有草莓粉奶！</div>
-            </div>
-            <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 360 ? 'unaffordable' : ''}" data-adopt="cow">360G</button>
-          </div>
-        </div>`;
+          <div class="item-card"><div class="item-icon-box">${this.iconImg('chicken_cream')}</div>
+            <div class="item-meta"><div class="item-title">领养小鸡 <span class="badge">${s.animals.filter((a) => a.kind === 'chicken').length}/${FG.world.animalCap(s, 'chicken')}</span></div><div class="item-desc">随机性格+毛色</div></div>
+            <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 120 ? 'unaffordable' : ''}" data-adopt="chicken">120G</button></div>
+          <div class="item-card"><div class="item-icon-box">${this.iconImg('cow_holstein')}</div>
+            <div class="item-meta"><div class="item-title">领养小牛 <span class="badge">${s.animals.filter((a) => a.kind === 'cow').length}/${FG.world.animalCap(s, 'cow')}</span></div><div class="item-desc">产牛奶与云朵星奶</div></div>
+            <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 360 ? 'unaffordable' : ''}" data-adopt="cow">360G</button></div></div>`;
         body.querySelectorAll('[data-adopt]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const res = FG.world.adoptAnimal(s, btn.getAttribute('data-adopt'));
             if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
-            FG.audio.goal(); this.toast(res.msg);
-            FG.world.checkStoryProgress(s, this); this.renderShop(); this.refreshHud();
+            FG.audio.goal(); this.toast(res.msg); FG.world.checkStoryProgress(s, this); this.renderShop(); this.refreshHud();
           });
         });
       } else if (this.shopTab === 'supplies') {
         body.innerHTML = `<div class="card-grid">${SHOP_SUPPLIES.map((item) => {
           const owned = (item.id === 'coop_upgrade' && s.upgrades.coopLevel >= 2) || (item.id === 'barn_upgrade' && s.upgrades.barnLevel >= 2);
-          return `<div class="item-card ${owned ? 'done' : ''}">
-            <div class="item-icon-box">${this.iconImg(item.icon)}</div>
-            <div class="item-meta">
-              <div class="item-title">${item.name} ${owned ? '<span class="badge green">已扩建</span>' : ''}</div>
-              <div class="item-desc">${item.desc}</div>
-            </div>
-            <button type="button" class="wood-btn small-btn ${!owned && s.gold < item.price ? 'unaffordable' : ''}" data-buy-sup="${item.id}" ${owned ? 'disabled' : ''}>${owned ? '已拥有' : `${item.price}G`}</button>
-          </div>`;
+          return `<div class="item-card ${owned ? 'done' : ''}"><div class="item-icon-box">${this.iconImg(item.icon)}</div>
+            <div class="item-meta"><div class="item-title">${item.name}</div><div class="item-desc">${item.desc}</div></div>
+            <button type="button" class="wood-btn small-btn ${!owned && s.gold < item.price ? 'unaffordable' : ''}" data-buy-sup="${item.id}" ${owned ? 'disabled' : ''}>${owned ? '已拥有' : `${item.price}G`}</button></div>`;
         }).join('')}</div>`;
         body.querySelectorAll('[data-buy-sup]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -680,254 +786,238 @@
           });
         });
       } else {
-        body.innerHTML = `<div class="empty-note" style="padding:8px 12px;font-size:12px;">买完会存入布置栏，点击顶部「<strong>布置</strong>」(<code>F</code>) 自由选择绿框位置摆放或收回！</div>
-        <div class="card-grid">${SHOP_DECORS.map((item) => `
-          <div class="item-card">
-            <div class="item-icon-box">${this.iconImg(item.icon)}</div>
-            <div class="item-meta">
-              <div class="item-title">${item.name} <span class="badge green">库存${s.decorInventory[item.id] || 0}</span></div>
-              <div class="item-desc">${item.desc}</div>
-            </div>
-            <button type="button" class="wood-btn small-btn ${s.gold < item.price ? 'unaffordable' : ''}" data-buy-decor="${item.id}">${item.price}G</button>
-          </div>`).join('')}</div>`;
+        body.innerHTML = `<div class="card-grid">${SHOP_DECORS.map((item) => `
+          <div class="item-card"><div class="item-icon-box">${this.iconImg(item.icon)}</div>
+            <div class="item-meta"><div class="item-title">${item.name} <span class="badge green">库存${s.decorInventory[item.id] || 0}</span></div><div class="item-desc">${item.desc}</div></div>
+            <button type="button" class="wood-btn small-btn ${s.gold < item.price ? 'unaffordable' : ''}" data-buy-decor="${item.id}">${item.price}G</button></div>`).join('')}</div>`;
         body.querySelectorAll('[data-buy-decor]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const def = SHOP_DECORS.find((x) => x.id === btn.getAttribute('data-buy-decor'));
             if (!def || s.gold < def.price) { FG.audio.error(); return this.toast('金币不足！'); }
             s.gold -= def.price; s.decorInventory[def.id] = (s.decorInventory[def.id] || 0) + 1;
-            FG.audio.coin(); this.toast(`「${def.name}」已放入布置栏！`); this.renderShop();
+            FG.audio.coin(); this.toast(`已存入布置栏！`); this.renderShop();
           });
         });
       }
     }
 
-    // ---- ANIMAL ROSTER (with Fed/Petted/Milk + Rename + Gentle Rehome!) ----
+    // ---- ROSTER: BOTH NPCs & ANIMALS ----
     openAnimals() {
       const s = this.app.state;
       const body = this.$('animals-body');
+      const npcHtml = `<div class="summary-line"><strong>小镇伙伴（地图上可点击聊天/送礼）</strong></div>
+      <div class="card-grid">${['suzuran', 'oak', 'captain'].map((id) => {
+        const def = CHARACTERS[id]; const n = s.npcs[id];
+        const hearts = Math.min(5, Math.floor((n?.friendship || 0) / 20));
+        return `<div class="item-card">
+          <div class="item-icon-box"><img src="${FG.sprites.portraitUrls[id]}" style="width:36px;height:36px;border-radius:8px;image-rendering:pixelated;" alt=""></div>
+          <div class="item-meta">
+            <div class="item-title">${def.name} <span class="badge">${n?.spot || ''}</span></div>
+            <div class="hearts-row">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</div>
+            <div class="item-desc">最爱：${def.favs.slice(0, 2).map((k) => ITEMS[k]?.name || k).join('、')}</div>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+
       const chC = s.animals.filter((a) => a.kind === 'chicken').length;
       const cwC = s.animals.filter((a) => a.kind === 'cow').length;
-      body.innerHTML = `
-        <div class="summary-line">
-          <span>鸡舍 <strong>${chC}/${FG.world.animalCap(s, 'chicken')}</strong></span>
-          <span>牛棚 <strong>${cwC}/${FG.world.animalCap(s, 'cow')}</strong></span>
-          <span>孵化 <strong>${s.incubator.active ? `${s.incubator.daysLeft}天` : '空'}</strong> · 牛窝 <strong>${s.calfNest.active ? `${s.calfNest.daysLeft}天` : '空'}</strong></span>
-        </div>
-        <div class="card-grid">${s.animals.map((a) => {
-          const def = ANIMALS[a.kind]; const pDef = PERSONALITIES[a.personality];
-          const vLabel = def.variants.find((v) => v.id === a.variant)?.label || '';
-          const hearts = Math.min(5, Math.floor(a.friendship / 20));
-          return `<div class="item-card">
-            <div class="item-icon-box">${this.iconImg(a.kind === 'chicken' ? `chicken_${a.variant}` : `cow_${a.variant}`)}</div>
-            <div class="item-meta">
-              <div class="item-title">${a.name} <span class="badge ${pDef.badge}">${pDef.name}</span><span class="badge">${vLabel}</span></div>
-              <div class="hearts-row">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)} <span style="font-size:11px;color:#7b5a45;">心情${a.mood} · ${a.stage === 'baby' ? `幼崽${a.ageDays}/${def.growDays}天` : '成年'}</span></div>
-              <div class="item-desc">
-                <span class="badge ${a.fedToday ? 'green' : ''}">${a.fedToday ? '已吃饱' : '待喂食'}</span>
-                <span class="badge ${a.pettedToday ? 'pink' : ''}">${a.pettedToday ? '已抚摸' : '待抚摸'}</span>
-                ${a.productReady ? '<span class="badge blue">可挤奶</span>' : ''}
-              </div>
-              <div style="display:flex;gap:6px;margin-top:6px;">
-                <button type="button" class="wood-btn small-btn" data-rename="${a.uid}" style="font-size:11px;padding:2px 7px;">改名</button>
-                <button type="button" class="wood-btn small-btn" data-rehome="${a.uid}" style="font-size:11px;padding:2px 7px;">托付(+${Math.round(def.price * 0.6)}G)</button>
-              </div>
+      const animalHtml = `<div class="summary-line" style="margin-top:6px;">
+        <span>鸡舍 <strong>${chC}/${FG.world.animalCap(s, 'chicken')}</strong></span>
+        <span>牛棚 <strong>${cwC}/${FG.world.animalCap(s, 'cow')}</strong></span>
+      </div><div class="card-grid">${s.animals.map((a) => {
+        const def = ANIMALS[a.kind]; const pDef = PERSONALITIES[a.personality];
+        const hearts = Math.min(5, Math.floor(a.friendship / 20));
+        return `<div class="item-card"><div class="item-icon-box">${this.iconImg(a.kind === 'chicken' ? `chicken_${a.variant}` : `cow_${a.variant}`)}</div>
+          <div class="item-meta">
+            <div class="item-title">${a.name} <span class="badge ${pDef.badge}">${pDef.name}</span></div>
+            <div class="hearts-row">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)} <span style="font-size:11px;color:#7b5a45;">心情${a.mood}</span></div>
+            <div class="item-desc"><span class="badge ${a.fedToday ? 'green' : ''}">${a.fedToday ? '已吃饱' : '待喂食'}</span> <span class="badge ${a.pettedToday ? 'pink' : ''}">${a.pettedToday ? '已抚摸' : '待抚摸'}</span></div>
+            <div style="display:flex;gap:6px;margin-top:5px;">
+              <button type="button" class="wood-btn small-btn" data-rename="${a.uid}" style="font-size:11px;padding:2px 7px;">改名</button>
+              <button type="button" class="wood-btn small-btn" data-rehome="${a.uid}" style="font-size:11px;padding:2px 7px;">托付(+${Math.round(def.price * 0.6)}G)</button>
             </div>
-          </div>`;
-        }).join('')}</div>
-      `;
+          </div></div>`;
+      }).join('')}</div>`;
+
+      body.innerHTML = npcHtml + animalHtml;
       body.querySelectorAll('[data-rename]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const a = s.animals.find((x) => x.uid === btn.getAttribute('data-rename'));
           if (!a) return;
-          const next = prompt(`给「${a.name}」起个新名字：`, a.name);
-          if (next && next.trim()) { a.name = next.trim().slice(0, 6); this.openAnimals(); }
+          const next = prompt(`给「${a.name}」起新名字：`, a.name);
+          if (next?.trim()) { a.name = next.trim().slice(0, 6); this.openAnimals(); }
         });
       });
       body.querySelectorAll('[data-rehome]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const res = FG.world.rehomeAnimal(s, btn.getAttribute('data-rehome'));
           if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
-          FG.audio.coin();
-          this.toast(`橘猫团长把「${res.name}」托付给了镇上的新家，返还 ${res.refund}G。`);
-          this.openAnimals(); this.refreshHud();
+          FG.audio.coin(); this.toast(`团长已把「${res.name}」托付给幸福新家 +${res.refund}G`); this.openAnimals(); this.refreshHud();
         });
       });
-      const d = this.$('modal-animals');
-      if (!d.open) d.showModal();
+      const d = this.$('modal-animals'); if (!d.open) d.showModal();
     }
 
-    // ---- FULL 6-TAB CODEX / BAG / STORY / SETTINGS ----
-    openJournal(tab) {
-      if (tab) this.journalTab = tab;
-      this.renderJournal();
-      const d = this.$('modal-journal');
-      if (!d.open) d.showModal();
+    // ---- JOURNAL / DIARY / SHARE CARD / EXPORT / IMPORT ----
+    openJournal(tab) { if (tab) this.journalTab = tab; this.renderJournal(); const d = this.$('modal-journal'); if (!d.open) d.showModal(); }
+    exportDiaryCard(entry) {
+      const c = document.createElement('canvas'); c.width = 600; c.height = 360;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff6e5'; ctx.fillRect(0, 0, 600, 360);
+      ctx.strokeStyle = '#8b5a3c'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, 572, 332);
+      ctx.fillStyle = '#df6b5b'; ctx.font = 'bold 28px sans-serif'; ctx.fillText('晴风小牧场 · 晚间日记', 42, 68);
+      ctx.fillStyle = '#7b5a45'; ctx.font = 'bold 18px sans-serif'; ctx.fillText(`第 ${entry.day} 天 · ${entry.season} · 心情 ${entry.mood}`, 42, 108);
+      ctx.fillStyle = '#432b24'; ctx.font = '20px sans-serif';
+      const line = entry.text;
+      for (let i = 0; i < line.length; i += 22) ctx.fillText(line.slice(i, i + 22), 42, 165 + (i / 22) * 34);
+      ctx.fillStyle = '#8b5a3c'; ctx.font = '15px sans-serif'; ctx.fillText('人可以换一种节奏生活 · sunny-pixel-farm', 42, 315);
+      const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `晴风日记_第${entry.day}天.png`; a.click();
+      this.toast('已生成日记分享卡 PNG！');
     }
 
     renderJournal() {
       const s = this.app.state;
-      this.$('journal-tabs').querySelectorAll('.tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-tab') === this.journalTab);
-      });
+      this.$('journal-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === this.journalTab));
       const body = this.$('journal-body');
-
       if (this.journalTab === 'bag') {
-        if (s.bag.length === 0) {
-          body.innerHTML = `<div class="empty-note">背包空空的，快去收作物、捡蛋或去小溪垂钓吧！</div>`;
-        } else {
+        if (s.bag.length === 0) body.innerHTML = `<div class="empty-note">背包空空的～</div>`;
+        else {
           body.innerHTML = `<div class="card-grid">${s.bag.map((row) => {
             const it = ITEMS[row.id]; if (!it) return '';
-            const canEat = !!it.buff;
-            return `<div class="item-card">
-              <div class="item-icon-box">${this.iconImg(row.id)}</div>
-              <div class="item-meta">
-                <div class="item-title">${it.name}${QUALITY_LABEL[row.quality || 0]} <span class="badge green">×${row.count}</span></div>
-                <div class="item-desc">${it.desc}</div>
-              </div>
-              ${canEat ? `<button type="button" class="wood-btn small-btn primary-btn" data-eat="${row.id}|${row.quality}">品尝</button>` : ''}
-            </div>`;
+            return `<div class="item-card"><div class="item-icon-box">${this.iconImg(row.id)}</div>
+              <div class="item-meta"><div class="item-title">${it.name}${QUALITY_LABEL[row.quality || 0]} <span class="badge green">×${row.count}</span></div><div class="item-desc">${it.desc}</div></div>
+              ${it.buff ? `<button type="button" class="wood-btn small-btn primary-btn" data-eat="${row.id}|${row.quality}">品尝</button>` : ''}</div>`;
           }).join('')}</div>`;
           body.querySelectorAll('[data-eat]').forEach((btn) => {
             btn.addEventListener('click', () => {
               const [id, qs] = btn.getAttribute('data-eat').split('|'); const q = Number(qs);
               if (!FG.world.removeBagItem(s, id, q, 1)) return;
               const b = ITEMS[id].buff;
-              const mult = (q === 2 ? 1.5 : 1) * (s.chaptersDone.ch3 ? 1.5 : 1);
-              s.buffs[b.kind] = Math.max(s.buffs[b.kind] || 0, Math.round(b.dur * mult));
-              FG.audio.magic();
-              this.toast(`品尝了「${ITEMS[id].name}」，获得「${b.name}」Buff！`);
+              s.buffs[b.kind] = Math.max(s.buffs[b.kind] || 0, Math.round(b.dur * (q === 2 ? 1.5 : 1) * (s.chaptersDone.ch3 ? 1.5 : 1)));
+              s.mood = Math.min(100, (s.mood || 70) + 12);
+              FG.audio.magic(); this.toast(`品尝「${ITEMS[id].name}」，心情 +12 · 获得「${b.name}」！`);
               this.renderJournal(); this.refreshHud();
             });
           });
         }
+      } else if (this.journalTab === 'diary') {
+        const list = s.diaryEntries || [];
+        body.innerHTML = list.length === 0
+          ? `<div class="empty-note">睡一觉后会自动写下今天的牧场日记，也能生成分享卡哦！</div>`
+          : list.map((e, i) => `<div class="diary-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>第 ${e.day} 天 · ${e.season}（心情 ${e.mood}）</strong>
+                <button type="button" class="wood-btn small-btn" data-share-diary="${i}">生成分享卡</button>
+              </div>
+              <div style="font-size:14px;line-height:1.6;">${e.text}</div>
+            </div>`).join('');
+        body.querySelectorAll('[data-share-diary]').forEach((btn) => {
+          btn.addEventListener('click', () => this.exportDiaryCard(list[Number(btn.getAttribute('data-share-diary'))]));
+        });
       } else if (this.journalTab === 'pages') {
         body.innerHTML = `<div class="summary-line"><span><strong>《晴风四季风物谱》</strong></span><strong>${s.windPages.length} / 7 页</strong></div>
         <div class="card-grid">${WIND_PAGES.map((p) => {
           const got = s.windPages.includes(p.id);
-          return `<div class="item-card ${got ? 'done' : ''}">
-            <div class="item-icon-box">${got ? this.iconImg('page') : '🔒'}</div>
-            <div class="item-meta">
-              <div class="item-title">第 ${p.num} 页 · ${p.title} ${got ? '<span class="badge green">已找回</span>' : ''}</div>
-              <div class="item-desc">${p.hint}</div>
-            </div>
-          </div>`;
+          return `<div class="item-card ${got ? 'done' : ''}"><div class="item-icon-box">${got ? this.iconImg('page') : '🔒'}</div>
+            <div class="item-meta"><div class="item-title">${p.num}. ${p.title} <span class="badge blue">${p.season}·${p.theme}</span></div><div class="item-desc">${p.hint}</div></div></div>`;
         }).join('')}</div>`;
       } else if (this.journalTab === 'codex') {
         const dishKeys = [...new Set(RECIPES.map((r) => r.output))];
         body.innerHTML = `<div class="card-grid">
-          ${Object.values(CROPS).map((c) => {
-            const ok = !!s.discovered.crops?.[c.id];
-            return `<div class="item-card ${ok ? 'done' : ''}">
-              <div class="item-icon-box">${ok ? this.iconImg(c.id) : '？'}</div>
-              <div class="item-meta"><div class="item-title">${ok ? c.name : '未发现作物'}</div><div class="item-desc">${ok ? c.desc : '收获后解锁'}</div></div>
-            </div>`;
-          }).join('')}
-          ${dishKeys.map((k) => {
-            const ok = !!s.discovered.items?.[k];
-            return `<div class="item-card ${ok ? 'done' : ''}">
-              <div class="item-icon-box">${ok ? this.iconImg(k) : '？'}</div>
-              <div class="item-meta"><div class="item-title">${ok ? ITEMS[k].name : '未制作料理'}</div><div class="item-desc">${ok ? ITEMS[k].desc : '小工坊制作解锁'}</div></div>
-            </div>`;
-          }).join('')}
+          ${Object.values(CROPS).map((c) => { const ok = !!s.discovered.crops?.[c.id]; return `<div class="item-card ${ok ? 'done' : ''}"><div class="item-icon-box">${ok ? this.iconImg(c.id) : '？'}</div><div class="item-meta"><div class="item-title">${ok ? c.name : '未发现作物'}</div><div class="item-desc">${ok ? c.desc : '收获后解锁'}</div></div></div>`; }).join('')}
+          ${dishKeys.map((k) => { const ok = !!s.discovered.items?.[k]; return `<div class="item-card ${ok ? 'done' : ''}"><div class="item-icon-box">${ok ? this.iconImg(k) : '？'}</div><div class="item-meta"><div class="item-title">${ok ? ITEMS[k].name : '未制作料理'}</div><div class="item-desc">${ok ? ITEMS[k].desc : '工坊制作解锁'}</div></div></div>`; }).join('')}
         </div>`;
       } else if (this.journalTab === 'pets') {
-        const allCoats = [
-          ...ANIMALS.chicken.variants.map((v) => ({ key: `chicken_${v.id}`, name: `小鸡 · ${v.label}` })),
-          ...ANIMALS.cow.variants.map((v) => ({ key: `cow_${v.id}`, name: `小牛 · ${v.label}` })),
-        ];
-        body.innerHTML = `<div class="summary-line"><span><strong>毛色图鉴</strong></span><strong>${Object.keys(s.discovered.coats || {}).length} / 6</strong></div>
-        <div class="card-grid">${allCoats.map((c) => {
-          const ok = !!s.discovered.coats?.[c.key];
-          return `<div class="item-card ${ok ? 'done' : ''}">
-            <div class="item-icon-box">${ok ? this.iconImg(c.key) : '？'}</div>
-            <div class="item-meta"><div class="item-title">${ok ? c.name : '未知毛色'} ${ok ? '<span class="badge green">已遇见</span>' : ''}</div></div>
-          </div>`;
-        }).join('')}</div>
-        <div class="summary-line" style="margin-top:6px;"><span><strong>性格图鉴</strong></span><strong>${Object.keys(s.discovered.personalities || {}).length} / 4</strong></div>
-        <div class="card-grid">${Object.values(PERSONALITIES).map((p) => {
-          const ok = !!s.discovered.personalities?.[p.id];
-          return `<div class="item-card ${ok ? 'done' : ''}">
-            <div class="item-icon-box" style="font-size:18px;">${ok ? '🐾' : '？'}</div>
-            <div class="item-meta"><div class="item-title">${p.name} ${ok ? `<span class="badge ${p.badge}">已遇见</span>` : ''}</div><div class="item-desc">${p.desc}</div></div>
-          </div>`;
-        }).join('')}</div>`;
+        const coats = [...ANIMALS.chicken.variants.map((v) => ({ key: `chicken_${v.id}`, name: `小鸡·${v.label}` })), ...ANIMALS.cow.variants.map((v) => ({ key: `cow_${v.id}`, name: `小牛·${v.label}` }))];
+        body.innerHTML = `<div class="summary-line"><strong>毛色图鉴 ${Object.keys(s.discovered.coats || {}).length}/6</strong></div>
+        <div class="card-grid">${coats.map((c) => `<div class="item-card ${s.discovered.coats?.[c.key] ? 'done' : ''}"><div class="item-icon-box">${s.discovered.coats?.[c.key] ? this.iconImg(c.key) : '？'}</div><div class="item-meta"><div class="item-title">${s.discovered.coats?.[c.key] ? c.name : '未知毛色'}</div></div></div>`).join('')}</div>
+        <div class="summary-line" style="margin-top:6px;"><strong>性格图鉴 ${Object.keys(s.discovered.personalities || {}).length}/4</strong></div>
+        <div class="card-grid">${Object.values(PERSONALITIES).map((p) => `<div class="item-card ${s.discovered.personalities?.[p.id] ? 'done' : ''}"><div class="item-icon-box">${s.discovered.personalities?.[p.id] ? '🐾' : '？'}</div><div class="item-meta"><div class="item-title">${p.name}</div><div class="item-desc">${p.desc}</div></div></div>`).join('')}</div>`;
       } else if (this.journalTab === 'bottles') {
-        body.innerHTML = `<div class="card-grid">${BOTTLES.map((b) => {
-          const ok = s.bottlesRead.includes(b.id);
-          return `<div class="item-card ${ok ? 'done' : ''}">
-            <div class="item-icon-box">${ok ? this.iconImg('bottle') : '🌊'}</div>
-            <div class="item-meta">
-              <div class="item-title">${ok ? b.title : '未打捞漂流信'}</div>
-              <div class="item-desc">${ok ? b.text : '去南边小溪木桥捞发光漂流瓶'}</div>
-            </div>
-          </div>`;
-        }).join('')}</div>`;
+        body.innerHTML = `<div class="card-grid">${BOTTLES.map((b) => { const ok = s.bottlesRead.includes(b.id); return `<div class="item-card ${ok ? 'done' : ''}"><div class="item-icon-box">${ok ? this.iconImg('bottle') : '🌊'}</div><div class="item-meta"><div class="item-title">${ok ? b.title : '未打捞漂流信'}</div><div class="item-desc">${ok ? b.text : '去小溪木桥垂钓打捞'}</div></div></div>`; }).join('')}</div>`;
       } else {
         body.innerHTML = `
           <div class="settings-row">
-            <div><strong>牧场等级</strong><div class="item-desc">当前 Lv.${FG.world.getFarmLevel(s.badges).level}（${s.badges} 晴风徽章） · ${FG.world.getFarmLevel(s.badges).perk}</div></div>
+            <div><strong>虚拟摇杆（触屏移动）</strong><div class="item-desc">开启后左下角出现摇杆；也可以直接点地面自动走路。</div></div>
+            <button type="button" class="wood-btn small-btn ${s.virtualJoystick ? 'primary-btn' : ''}" id="btn-toggle-joy">${s.virtualJoystick ? '已开启' : '已关闭'}</button>
           </div>
           <div class="settings-row">
-            <div><strong>手动保存</strong><div class="item-desc">每天清晨也会自动保存到当前浏览器。</div></div>
-            <button type="button" class="wood-btn small-btn" id="btn-save-now">立即保存</button>
+            <div><strong>麦芽的城市职业</strong><div class="item-desc">${CAREERS[s.career]?.name || '设计师'} — ${CAREERS[s.career]?.autumnAction || ''}</div></div>
           </div>
           <div class="settings-row">
-            <div><strong>重开新牧场</strong><div class="item-desc">清空当前存档，从序章第 1 天重新开始。</div></div>
-            <button type="button" class="wood-btn small-btn" id="btn-reset-save">重置存档</button>
+            <div><strong>本地存档与跨设备存档码</strong><div class="item-desc">自动双备份，无需服务器。</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="wood-btn small-btn" id="btn-save-now">保存</button>
+              <button type="button" class="wood-btn small-btn" id="btn-export-code">导出码</button>
+              <button type="button" class="wood-btn small-btn" id="btn-import-code">导入码</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div><strong>重开新牧场</strong><div class="item-desc">清空当前存档，重新体验城市序章。</div></div>
+            <button type="button" class="wood-btn small-btn" id="btn-reset-save">重置</button>
           </div>
         `;
-        this.$('btn-save-now')?.addEventListener('click', () => { FG.world.saveGame(s); FG.audio.click(); this.toast('进度已保存！'); });
+        this.$('btn-toggle-joy')?.addEventListener('click', () => { s.virtualJoystick = !s.virtualJoystick; FG.world.saveGame(s); this.renderJournal(); this.refreshHud(); });
+        this.$('btn-save-now')?.addEventListener('click', () => { FG.world.saveGame(s); FG.audio.click(); this.toast('已保存双份本地存档！'); });
+        this.$('btn-export-code')?.addEventListener('click', () => {
+          const code = FG.world.exportSaveCode(s);
+          navigator.clipboard?.writeText(code).catch(() => {});
+          prompt('复制下方存档码（可粘贴到另一台设备导入）：', code);
+        });
+        this.$('btn-import-code')?.addEventListener('click', () => {
+          const code = prompt('粘贴之前导出的存档码：');
+          if (!code) return;
+          const loaded = FG.world.importSaveCode(code);
+          if (!loaded) { FG.audio.error(); return this.toast('存档码无效，请检查是否复制完整。'); }
+          this.app.state = loaded; this.$('modal-journal').close(); this.refreshHud(true);
+          this.toast(`导入成功！回到第 ${loaded.day} 天～`);
+        });
         this.$('btn-reset-save')?.addEventListener('click', () => { FG.world.clearSave(); this.$('modal-journal').close(); this.app.startNewGame(); });
       }
     }
 
-    // ---- SLEEP CONFIRMATION & DAWN BRIEF ----
+    // ---- SLEEP & DAWN SUMMARY ----
     confirmSleep() {
       const s = this.app.state;
       const readyStations = Object.values(s.stations).filter((st) => !!st.ready).length;
-      const readyOrders = s.orders.filter((o) => FG.world.canCompleteOrder(s, o)).length;
+      const readyOrders = s.day > 1 ? s.orders.filter((o) => FG.world.canCompleteOrder(s, o)).length : 0;
       const tips = [];
       if (readyStations > 0) tips.push(`工坊里有 <strong>${readyStations}</strong> 份成品还没领哦！`);
-      if (readyOrders > 0) tips.push(`公告板有 <strong>${readyOrders}</strong> 张订单已经可以立刻交付！`);
-      if (Object.values(s.stations).some((st) => !!st.recipeId)) tips.push('正在制作中的料理，睡一觉会自动完成～');
+      if (readyOrders > 0) tips.push(`公告板有 <strong>${readyOrders}</strong> 张订单可以交付！`);
+      if (s.minuteOfDay >= 22 * 60 + 30) tips.push('夜挺深啦，明早会晚点自然醒（不扣钱不丢东西）。');
       this.$('sleep-confirm-body').innerHTML = tips.length > 0
         ? tips.map((t) => `<div class="summary-line"><span>${t}</span></div>`).join('')
-        : `<div class="empty-note">一切都安排妥当啦，晚安，明天见！</div>`;
+        : `<div class="empty-note">今晚应该能睡个整觉，晚安！</div>`;
       this.$('modal-sleep-confirm').showModal();
     }
 
     triggerSleep() {
       if (this.app.sleeping) return;
-      this.app.sleeping = true;
-      FG.audio.sleep();
+      this.app.sleeping = true; FG.audio.sleep();
       const veil = this.$('day-veil');
       this.$('veil-day-label').textContent = `第 ${this.app.state.day + 1} 天`;
-      this.$('veil-sub-label').textContent = '晚风轻轻吹，风车在等天亮…';
-      veil.hidden = false;
-      requestAnimationFrame(() => veil.classList.add('visible'));
-
+      this.$('veil-sub-label').textContent = '今晚睡个好觉，风车在等天亮…';
+      veil.hidden = false; requestAnimationFrame(() => veil.classList.add('visible'));
       setTimeout(() => {
         const sum = FG.world.performDayTick(this.app.state, this);
         this.refreshHud(true);
         this.$('veil-sub-label').textContent = `今天是${WEATHERS[sum.weatherToday]?.name || '晴朗'}的清晨！`;
         setTimeout(() => {
           veil.classList.remove('visible');
-          setTimeout(() => {
-            veil.hidden = true;
-            this.app.sleeping = false;
-            this.showSummary(sum);
-          }, 420);
+          setTimeout(() => { veil.hidden = true; this.app.sleeping = false; this.showSummary(sum); }, 420);
         }, 650);
-      }, 600);
+      }, 580);
     }
 
     showSummary(sum) {
       const lines = [
-        `<div class="summary-line"><span>今日天气</span><strong>${WEATHERS[sum.weatherToday]?.name || '晴朗'}${sum.weatherToday === 'rain' ? '（全图自动浇水！）' : ''}</strong></div>`,
+        `<div class="summary-line"><span>今日天气</span><strong>${WEATHERS[sum.weatherToday]?.name || '晴朗'}${sum.weatherToday === 'rain' ? '（全图自动浇水）' : ''}</strong></div>`,
+        `<div class="summary-line"><span>昨晚日记</span><span>${sum.diaryText}</span></div>`,
         `<div class="summary-line"><span>竹筒洒水器浇灌</span><strong>${sum.sprinklerWatered} 格</strong></div>`,
         `<div class="summary-line"><span>昨晚成长的作物</span><strong>${sum.grownCount} 株</strong></div>`,
       ];
-      if (sum.marketOpen) lines.push(`<div class="summary-total"><span>🎉 今日开启「晴风周末集市」！</span><span>快去桥头找团长</span></div>`);
+      if (sum.day === 2) lines.push(`<div class="summary-total"><span>🎉 今日开放「今日订单」&「晴风小卖部」！</span><span>快去看看吧</span></div>`);
+      if (sum.marketOpen) lines.push(`<div class="summary-total"><span>🎪 今日开启「晴风周末集市」！</span><span>找团长领惊喜</span></div>`);
       if (sum.hatchedName) lines.push(`<div class="summary-total"><span>🐣 破壳迎来新小鸡</span><span>「${sum.hatchedName}」</span></div>`);
       if (sum.bornCalfName) lines.push(`<div class="summary-total"><span>🐮 暖草窝诞生小牛犊</span><span>「${sum.bornCalfName}」</span></div>`);
       if (sum.craftsDoneOvernight > 0) lines.push(`<div class="summary-line"><span>过夜自动完成料理</span><strong>${sum.craftsDoneOvernight} 份</strong></div>`);
@@ -936,10 +1026,10 @@
       if (sum.fertDropped > 0) lines.push(`<div class="summary-line"><span>牧场掉落有机肥</span><strong>${sum.fertDropped} 份</strong></div>`);
       if (sum.basketStored > 0) lines.push(`<div class="summary-line"><span>超额产出已自动存进拾蛋篮</span><strong>${sum.basketStored} 份</strong></div>`);
       if (sum.grownAnimals.length > 0) lines.push(`<div class="summary-line"><span>长大成年的伙伴</span><strong>${sum.grownAnimals.join('、')} 🎉</strong></div>`);
+      if (sum.morningMsgs?.length) lines.push(`<div class="empty-note">📱 新收到 ${sum.morningMsgs.length} 条早安手机消息，点「消息」查看！</div>`);
       if (sum.giftMsg) lines.push(`<div class="empty-note">${sum.giftMsg}</div>`);
       this.$('summary-body').innerHTML = lines.join('');
-      const d = this.$('modal-summary');
-      if (!d.open) d.showModal();
+      const d = this.$('modal-summary'); if (!d.open) d.showModal();
       d.addEventListener('close', () => setTimeout(() => this.checkPendingStory(), 180), { once: true });
     }
   }

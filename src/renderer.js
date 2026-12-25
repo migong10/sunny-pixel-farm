@@ -313,10 +313,10 @@
           },
         });
       }
-      // Trees
+      // Trees (winter snow trees when seasonIdx === 3!)
       for (const tr of state.trees) {
         const bx = tr.x * TILE; const by = tr.y * TILE - 8;
-        const treeIdx = state.seasonIdx === 2 ? 2 : tr.s;
+        const treeIdx = state.seasonIdx === 3 ? 3 : state.seasonIdx === 2 ? 2 : tr.s;
         drawables.push({
           sortY: (tr.y + 3) * TILE - 2,
           draw: () => {
@@ -423,6 +423,37 @@
           },
         });
       }
+      // Embodied Town NPCs (铃兰, 老橡木, 橘猫团长!)
+      for (const npcId of ['suzuran', 'oak', 'captain']) {
+        const npc = state.npcs?.[npcId];
+        if (!npc) continue;
+        drawables.push({
+          sortY: npc.y,
+          draw: () => {
+            const f = npc.moving ? (Math.floor(this.time * 6) % 2) : (Math.floor(this.time * 1.5) % 2);
+            const spr = sprites.npcs[npcId][f];
+            const isCat = npcId === 'captain';
+            this.drawShadow(ctx, npc.x, npc.y + 1, isCat ? 6 : 7, 3);
+            ctx.drawImage(spr, Math.round(npc.x - spr.width / 2), Math.round(npc.y - spr.height + 2));
+            // Nameplate + un-chatted chat dot when player is close!
+            const near = Math.hypot(state.player.x - npc.x, state.player.y - npc.y) < 58;
+            if (near || !npc.chattedToday) {
+              const label = FG.CONST.CHARACTERS[npcId]?.name || npcId;
+              const ty = npc.y - (isCat ? 20 : 30) + Math.sin(this.time * 3 + npc.x) * 1;
+              if (near) {
+                ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillStyle = '#432b24'; ctx.fillRect(Math.round(npc.x - 13), Math.round(ty - 6), 26, 8);
+                ctx.fillStyle = '#fff9eb'; ctx.fillText(label, Math.round(npc.x), Math.round(ty));
+              } else if (!npc.chattedToday) {
+                // Soft chat bubble indicator
+                ctx.fillStyle = '#fffaf0'; ctx.fillRect(Math.round(npc.x - 3), Math.round(ty - 4), 7, 6);
+                ctx.fillStyle = '#432b24'; ctx.fillRect(Math.round(npc.x - 1), Math.round(ty - 2), 1, 1);
+                ctx.fillRect(Math.round(npc.x + 1), Math.round(ty - 2), 1, 1);
+              }
+            }
+          },
+        });
+      }
       // Player
       drawables.push({
         sortY: state.player.y,
@@ -477,6 +508,15 @@
           ctx.fillStyle = am.color;
           ctx.fillRect(Math.round(am.x - 1), Math.round(am.y - flap), 2, 2);
           ctx.fillRect(Math.round(am.x + 1), Math.round(am.y - flap), 2, 2);
+        }
+      }
+      // Winter soft snow OR rain streaks
+      if (state.seasonIdx === 3 && state.weather !== 'rain') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let i = 0; i < 36; i++) {
+          const sx = ((i * 53 + this.time * (12 + (i % 4) * 3)) % (MAP_W * TILE));
+          const sy = ((i * 37 + this.time * (18 + (i % 5) * 4)) % (MAP_H * TILE));
+          ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
         }
       }
       if (state.weather === 'rain') {
