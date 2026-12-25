@@ -6,62 +6,45 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
-      this.camX = 0;
-      this.camY = 0;
-      this.scale = 3;
-      this.viewW = 800;
-      this.viewH = 600;
-      this.time = 0;
+      this.camX = 0; this.camY = 0; this.scale = 3;
+      this.viewW = 800; this.viewH = 600;
+      this.time = 0; this.windmillAngle = 0;
       this.hoverTile = null;
       this.resize();
     }
 
     resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = window.innerWidth;
-      const cssH = window.innerHeight;
+      const cssW = window.innerWidth; const cssH = window.innerHeight;
       this.canvas.width = Math.floor(cssW * dpr);
       this.canvas.height = Math.floor(cssH * dpr);
       this.canvas.style.width = `${cssW}px`;
       this.canvas.style.height = `${cssH}px`;
-      this.dpr = dpr;
-      this.cssW = cssW;
-      this.cssH = cssH;
-
-      const rawScale = Math.min(cssW / 480, cssH / 300);
-      this.scale = Math.max(2, Math.min(4, Math.round(rawScale)));
+      this.dpr = dpr; this.cssW = cssW; this.cssH = cssH;
+      const raw = Math.min(cssW / 480, cssH / 300);
+      this.scale = Math.max(2, Math.min(4, Math.round(raw)));
       this.viewW = cssW / this.scale;
       this.viewH = cssH / this.scale;
     }
 
     screenToTile(clientX, clientY) {
-      return {
-        x: Math.floor((clientX / this.scale + this.camX) / TILE),
-        y: Math.floor((clientY / this.scale + this.camY) / TILE),
-      };
+      return { x: Math.floor((clientX / this.scale + this.camX) / TILE), y: Math.floor((clientY / this.scale + this.camY) / TILE) };
     }
 
     updateCamera(dt, state, onTitleScreen) {
-      const worldW = MAP_W * TILE;
-      const worldH = MAP_H * TILE;
-      let targetX, targetY;
+      const worldW = MAP_W * TILE; const worldH = MAP_H * TILE;
+      let tx, ty;
       if (onTitleScreen) {
-        targetX = worldW * 0.5 + Math.sin(this.time * 0.22) * 58 - this.viewW / 2;
-        targetY = worldH * 0.44 + Math.cos(this.time * 0.16) * 20 - this.viewH / 2;
+        tx = worldW * 0.48 + Math.sin(this.time * 0.2) * 50 - this.viewW / 2;
+        ty = worldH * 0.40 + Math.cos(this.time * 0.16) * 18 - this.viewH / 2;
       } else {
-        targetX = state.player.x - this.viewW / 2;
-        targetY = state.player.y - this.viewH / 2;
+        tx = state.player.x - this.viewW / 2;
+        ty = state.player.y - this.viewH / 2;
       }
       if (worldW <= this.viewW) this.camX = -(this.viewW - worldW) / 2;
-      else {
-        targetX = Math.max(0, Math.min(worldW - this.viewW, targetX));
-        this.camX += (targetX - this.camX) * Math.min(1, dt * 6);
-      }
+      else this.camX += (Math.max(0, Math.min(worldW - this.viewW, tx)) - this.camX) * Math.min(1, dt * 6);
       if (worldH <= this.viewH) this.camY = -(this.viewH - worldH) / 2;
-      else {
-        targetY = Math.max(0, Math.min(worldH - this.viewH, targetY));
-        this.camY += (targetY - this.camY) * Math.min(1, dt * 6);
-      }
+      else this.camY += (Math.max(0, Math.min(worldH - this.viewH, ty)) - this.camY) * Math.min(1, dt * 6);
     }
 
     getLightingOverlay(minuteOfDay, weather) {
@@ -75,16 +58,17 @@
       return { color: '#273166', alpha: 0.30 + Math.min(1, (minuteOfDay - 19.5 * 60) / 150) * 0.22, isNight: true };
     }
 
-    render(dt, state, particles, onTitleScreen) {
+    render(dt, state, particles, app) {
       this.time += dt;
-      this.updateCamera(dt, state, onTitleScreen);
+      const wmSpd = FG.world.getWindmillSpeed(state);
+      if (wmSpd === 0.45) this.windmillAngle = Math.sin(this.time * 1.4) * 0.18; // gentle wake wobble!
+      else this.windmillAngle += dt * wmSpd;
 
-      const ctx = this.ctx;
-      const sprites = FG.sprites;
+      this.updateCamera(dt, state, app.onTitleScreen);
+      const ctx = this.ctx; const sprites = FG.sprites;
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
       ctx.imageSmoothingEnabled = false;
-
       ctx.fillStyle = '#539954';
       ctx.fillRect(0, 0, this.cssW, this.cssH);
 
@@ -102,16 +86,16 @@
       for (let y = 0; y < MAP_H; y++) {
         for (let x = 0; x < MAP_W; x++) {
           const t = state.tiles[y][x];
-          const dx = x * TILE;
-          const dy = y * TILE;
+          const dx = x * TILE; const dy = y * TILE;
           if (t.type === 'water') ctx.drawImage(sprites.water[waterFrame], dx, dy);
           else if (t.type === 'bridge') ctx.drawImage(sprites.bridge, dx, dy);
           else if (t.type === 'dirt') ctx.drawImage(sprites.dirt[FG.world.getDirtMask(state, x, y)], dx, dy);
           else {
             ctx.drawImage(sprites.grass[t.variant], dx, dy);
-            if (t.soil > 0) {
-              const sm = FG.world.getSoilMask(state, x, y);
-              ctx.drawImage(t.soil === 2 ? sprites.soilWet[sm] : sprites.soilDry[sm], dx, dy);
+            if (t.soil > 0) ctx.drawImage((t.soil === 2 ? sprites.soilWet : sprites.soilDry)[FG.world.getSoilMask(state, x, y)], dx, dy);
+            if (t.fertilized && t.soil > 0) {
+              ctx.fillStyle = '#e7ff9e';
+              ctx.fillRect(dx + 3, dy + 4, 1, 1); ctx.fillRect(dx + 11, dy + 9, 1, 1);
             }
           }
         }
@@ -120,21 +104,49 @@
       ctx.fillStyle = (SEASONS[state.seasonIdx] || SEASONS[0]).tint;
       ctx.fillRect(0, 0, MAP_W * TILE, MAP_H * TILE);
 
-      // Subtle garden plot & workshop plaza outline
-      const fp = FG.CONST.FARM_PLOT;
-      ctx.strokeStyle = 'rgba(255, 246, 214, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(fp.x * TILE + 0.5, fp.y * TILE + 0.5, fp.w * TILE - 1, fp.h * TILE - 1);
+      // Creek glowing fishing bubbles & bobbing drift bottles!
+      for (const ck of state.creekSpots) {
+        if (ck.caught) continue;
+        const cx = (ck.x + 0.5) * TILE;
+        const cy = (ck.y + 0.5) * TILE + Math.sin(this.time * 3 + ck.x) * 1.5;
+        if (ck.isBottle) {
+          ctx.drawImage(sprites.icons.bottle, Math.round(cx - 6), Math.round(cy - 6), 12, 12);
+        } else {
+          const r = 3 + Math.sin(this.time * 4 + ck.x) * 1.8;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
 
-      // Soft mist highlight around active bamboo sprinklers
+      // Sprinkler cyan mist zones
       for (const sp of state.sprinklers) {
         const pulse = 0.08 + Math.sin(this.time * 3 + sp.x) * 0.04;
         ctx.fillStyle = `rgba(120, 220, 255, ${pulse})`;
         ctx.fillRect((sp.x - 1) * TILE, (sp.y - 1) * TILE, TILE * 3, TILE * 3);
       }
 
-      // Hover / Facing interactive cursor
-      if (!onTitleScreen) {
+      // Garden plot guide border
+      const fp = FG.CONST.FARM_PLOT;
+      ctx.strokeStyle = 'rgba(255, 246, 214, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fp.x * TILE + 0.5, fp.y * TILE + 0.5, fp.w * TILE - 1, fp.h * TILE - 1);
+
+      // Layout / Placement Preview Grid
+      if (app.layoutMode && this.hoverTile) {
+        const hx = this.hoverTile.x; const hy = this.hoverTile.y;
+        const valid = !FG.world.isBlocked(state, hx, hy, false);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        for (let gy = 0; gy < MAP_H; gy += 1) {
+          ctx.beginPath(); ctx.moveTo(0, gy * TILE); ctx.lineTo(MAP_W * TILE, gy * TILE); ctx.stroke();
+        }
+        ctx.fillStyle = valid ? 'rgba(110, 240, 140, 0.35)' : 'rgba(255, 100, 100, 0.35)';
+        ctx.fillRect(hx * TILE, hy * TILE, TILE, TILE);
+        if (app.layoutTool === 'sprinkler') {
+          ctx.strokeStyle = 'rgba(100, 220, 255, 0.8)';
+          ctx.strokeRect((hx - 1) * TILE, (hy - 1) * TILE, TILE * 3, TILE * 3);
+        }
+      } else if (!app.onTitleScreen) {
         const focus = this.hoverTile && this.hoverTile.x >= 0 && this.hoverTile.y >= 0 && this.hoverTile.x < MAP_W && this.hoverTile.y < MAP_H
           ? this.hoverTile : FG.entities.getFacingTile(state);
         if (Math.hypot((focus.x + 0.5) * TILE - state.player.x, (focus.y + 0.5) * TILE - state.player.y) < 76) {
@@ -146,35 +158,52 @@
       // 2. Y-SORTED DRAWABLES
       const drawables = [];
 
-      // Buildings
+      // Farmhouse
       drawables.push({
         sortY: (BUILDINGS.house.y + BUILDINGS.house.h) * TILE - 2,
         draw: () => {
-          const bx = BUILDINGS.house.x * TILE;
-          const by = (BUILDINGS.house.y - 1) * TILE;
+          const bx = BUILDINGS.house.x * TILE; const by = (BUILDINGS.house.y - 1) * TILE;
           this.drawShadow(ctx, bx + 48, by + 76, 38, 8);
           ctx.drawImage(lighting.isNight ? sprites.houseNight : sprites.houseDay, bx, by);
         },
       });
+      // Order Board
       drawables.push({
         sortY: (BUILDINGS.orderBoard.y + 1) * TILE,
         draw: () => {
-          const bx = BUILDINGS.orderBoard.x * TILE - 2;
-          const by = BUILDINGS.orderBoard.y * TILE - 16;
+          const bx = BUILDINGS.orderBoard.x * TILE - 2; const by = BUILDINGS.orderBoard.y * TILE - 16;
           this.drawShadow(ctx, bx + 18, by + 30, 15, 4);
           ctx.drawImage(sprites.orderBoard, bx, by);
-          const readyAny = state.orders.some((o) => FG.world.canCompleteOrder(state, o));
-          if (readyAny) {
-            const bob = Math.sin(this.time * 5) * 1.5;
-            this.drawBubble(ctx, bx + 18, by - 4 + bob, sprites.icons.badge);
+          if (state.orders.some((o) => FG.world.canCompleteOrder(state, o))) {
+            this.drawBubble(ctx, bx + 18, by - 4 + Math.sin(this.time * 5) * 1.5, sprites.icons.badge);
           }
         },
       });
+      // TOWERING WINDMILL with Rotating Sail Blades!
+      drawables.push({
+        sortY: (BUILDINGS.windmill.y + BUILDINGS.windmill.h) * TILE - 2,
+        draw: () => {
+          const bx = BUILDINGS.windmill.x * TILE; const by = (BUILDINGS.windmill.y - 1.5) * TILE;
+          this.drawShadow(ctx, bx + 32, by + 68, 26, 7);
+          ctx.drawImage(sprites.windmillTower, bx, by);
+          ctx.save();
+          ctx.translate(bx + 32, by + 23);
+          ctx.rotate(this.windmillAngle);
+          ctx.drawImage(sprites.windmillBlades, -32, -32);
+          ctx.restore();
+          // Tiny page progress badge when not yet finished
+          if (!state.chaptersDone.finale && state.windPages.length > 0) {
+            ctx.fillStyle = '#432b24'; ctx.fillRect(bx + 18, by - 4, 28, 9);
+            ctx.fillStyle = '#fff5cc'; ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`${state.windPages.length}/7页`, bx + 32, by + 3);
+          }
+        },
+      });
+      // Coop & Barn
       drawables.push({
         sortY: (BUILDINGS.coop.y + BUILDINGS.coop.h) * TILE - 1,
         draw: () => {
-          const bx = BUILDINGS.coop.x * TILE;
-          const by = (BUILDINGS.coop.y - 1) * TILE;
+          const bx = BUILDINGS.coop.x * TILE; const by = (BUILDINGS.coop.y - 1) * TILE;
           this.drawShadow(ctx, bx + 40, by + 60, 32, 7);
           ctx.drawImage(sprites.coop, bx, by);
         },
@@ -182,82 +211,99 @@
       drawables.push({
         sortY: (BUILDINGS.barn.y + BUILDINGS.barn.h) * TILE - 2,
         draw: () => {
-          const bx = BUILDINGS.barn.x * TILE;
-          const by = (BUILDINGS.barn.y - 0.75) * TILE;
+          const bx = BUILDINGS.barn.x * TILE; const by = (BUILDINGS.barn.y - 0.75) * TILE;
           this.drawShadow(ctx, bx + 48, by + 72, 42, 8);
           ctx.drawImage(sprites.barn, bx, by);
         },
       });
+      // Shop Kiosk
       drawables.push({
         sortY: (BUILDINGS.shop.y + BUILDINGS.shop.h) * TILE - 2,
         draw: () => {
-          const bx = BUILDINGS.shop.x * TILE;
-          const by = (BUILDINGS.shop.y - 0.5) * TILE;
+          const bx = BUILDINGS.shop.x * TILE; const by = (BUILDINGS.shop.y - 0.5) * TILE;
           this.drawShadow(ctx, bx + 32, by + 53, 28, 6);
           ctx.drawImage(sprites.shop, bx, by);
         },
       });
-
-      // Ranch Bell Post!
+      // Captain Weekend Market Cart!
+      if (FG.world.isMarketDay(state)) {
+        drawables.push({
+          sortY: (BUILDINGS.marketCart.y + BUILDINGS.marketCart.h) * TILE,
+          draw: () => {
+            const bx = BUILDINGS.marketCart.x * TILE - 2; const by = BUILDINGS.marketCart.y * TILE - 12;
+            this.drawShadow(ctx, bx + 26, by + 40, 22, 6);
+            ctx.drawImage(sprites.marketCart, bx, by);
+            this.drawBubble(ctx, bx + 26, by - 4 + Math.sin(this.time * 4) * 1.5, sprites.icons.coin);
+          },
+        });
+      }
+      // Egg Basket (overflow safety!)
+      drawables.push({
+        sortY: (BUILDINGS.eggBasket.y + 1) * TILE - 2,
+        draw: () => {
+          const bx = BUILDINGS.eggBasket.x * TILE - 2; const by = BUILDINGS.eggBasket.y * TILE - 4;
+          const cnt = state.eggBasket.reduce((s, r) => s + r.count, 0);
+          ctx.drawImage(cnt > 0 ? sprites.eggBasketFull : sprites.eggBasketEmpty, bx, by);
+          if (cnt > 0) this.drawBubble(ctx, bx + 10, by - 6 + Math.sin(this.time * 5) * 1.5, sprites.icons.egg);
+        },
+      });
+      // Calf Breeding Nest!
+      drawables.push({
+        sortY: (BUILDINGS.calfNest.y + 1) * TILE - 2,
+        draw: () => {
+          const bx = BUILDINGS.calfNest.x * TILE; const by = BUILDINGS.calfNest.y * TILE - 4;
+          ctx.drawImage(state.calfNest.active ? sprites.calfNestActive : sprites.calfNestEmpty, bx, by);
+          if (state.calfNest.active) {
+            ctx.fillStyle = '#fff8dc'; ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`${state.calfNest.daysLeft}天`, bx + 16, by - 1);
+          }
+        },
+      });
+      // Bell Post
       drawables.push({
         sortY: (BUILDINGS.bell.y + 1) * TILE - 2,
         draw: () => {
-          const bx = BUILDINGS.bell.x * TILE - 2;
-          const by = BUILDINGS.bell.y * TILE - 16;
+          const bx = BUILDINGS.bell.x * TILE - 2; const by = BUILDINGS.bell.y * TILE - 16;
           this.drawShadow(ctx, bx + 10, by + 30, 8, 3);
           const sf = state.bellSwingTimer > 0 ? (Math.floor(this.time * 12) % 2 === 0 ? 1 : 2) : 0;
           ctx.drawImage(sprites.bell[sf], bx, by);
         },
       });
-
-      // Cozy Egg Incubator Nest!
+      // Incubator
       drawables.push({
         sortY: (BUILDINGS.incubator.y + 1) * TILE - 2,
         draw: () => {
-          const bx = BUILDINGS.incubator.x * TILE - 2;
-          const by = BUILDINGS.incubator.y * TILE - 4;
+          const bx = BUILDINGS.incubator.x * TILE - 2; const by = BUILDINGS.incubator.y * TILE - 4;
           this.drawShadow(ctx, bx + 10, by + 17, 9, 3);
-          let img = sprites.incubator.empty;
-          if (state.incubator.active) {
-            img = Math.floor(this.time * 3) % 2 === 0 ? sprites.incubator.egg0 : sprites.incubator.egg1;
-          }
+          const img = state.incubator.active ? (Math.floor(this.time * 3) % 2 === 0 ? sprites.incubator.egg0 : sprites.incubator.egg1) : sprites.incubator.empty;
           ctx.drawImage(img, bx, by);
           if (state.incubator.active) {
-            ctx.fillStyle = '#fff8dc';
-            ctx.font = 'bold 6px sans-serif';
-            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff8dc'; ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center';
             ctx.fillText(`${state.incubator.daysLeft}天`, bx + 10, by - 1);
           }
         },
       });
-
-      // 3 Animated Workshop Stations!
+      // 3 Workshop Stations
       for (const stDef of Object.values(STATIONS)) {
         const st = state.stations[stDef.id];
         drawables.push({
           sortY: (stDef.y + 1) * TILE - 1,
           draw: () => {
-            const bx = stDef.x * TILE - 4;
-            const by = stDef.y * TILE - 12;
+            const bx = stDef.x * TILE - 4; const by = stDef.y * TILE - 12;
             const working = st && st.recipeId && !st.ready;
             this.drawShadow(ctx, bx + 12, by + 26, 10, 3);
             ctx.drawImage(sprites[stDef.id][working ? workFrame : 0], bx, by);
-
             if (working) {
               const pct = Math.min(1, st.elapsed / Math.max(1, st.duration));
-              ctx.fillStyle = '#432b24';
-              ctx.fillRect(bx + 2, by - 5, 20, 4);
-              ctx.fillStyle = '#ffe066';
-              ctx.fillRect(bx + 3, by - 4, Math.round(18 * pct), 2);
-            } else if (st && st.ready) {
-              const bob = Math.sin(this.time * 5) * 1.6;
-              this.drawBubble(ctx, bx + 12, by - 4 + bob, sprites.icons[st.ready.itemId]);
+              ctx.fillStyle = '#432b24'; ctx.fillRect(bx + 2, by - 5, 20, 4);
+              ctx.fillStyle = '#ffe066'; ctx.fillRect(bx + 3, by - 4, Math.round(18 * pct), 2);
+            } else if (st?.ready) {
+              this.drawBubble(ctx, bx + 12, by - 4 + Math.sin(this.time * 5) * 1.6, sprites.icons[st.ready.itemId]);
             }
           },
         });
       }
-
-      // Bamboo Windmill Sprinklers
+      // Sprinklers
       for (const sp of state.sprinklers) {
         drawables.push({
           sortY: (sp.y + 1) * TILE - 3,
@@ -267,11 +313,9 @@
           },
         });
       }
-
       // Trees
       for (const tr of state.trees) {
-        const bx = tr.x * TILE;
-        const by = tr.y * TILE - 8;
+        const bx = tr.x * TILE; const by = tr.y * TILE - 8;
         const treeIdx = state.seasonIdx === 2 ? 2 : tr.s;
         drawables.push({
           sortY: (tr.y + 3) * TILE - 2,
@@ -282,23 +326,12 @@
           },
         });
       }
-
       // Fences, wild grass & crops
       for (let y = 0; y < MAP_H; y++) {
         for (let x = 0; x < MAP_W; x++) {
           const t = state.tiles[y][x];
-          if (t.fence) {
-            drawables.push({
-              sortY: (y + 1) * TILE - 2,
-              draw: () => ctx.drawImage(sprites.fences[FG.world.getFenceMask(state, x, y)], x * TILE, y * TILE),
-            });
-          }
-          if (t.wildGrass) {
-            drawables.push({
-              sortY: (y + 1) * TILE - 4,
-              draw: () => ctx.drawImage(sprites.wildGrass[(grassFrame + x + y) % 2], x * TILE, y * TILE),
-            });
-          }
+          if (t.fence) drawables.push({ sortY: (y + 1) * TILE - 2, draw: () => ctx.drawImage(sprites.fences[FG.world.getFenceMask(state, x, y)], x * TILE, y * TILE) });
+          if (t.wildGrass) drawables.push({ sortY: (y + 1) * TILE - 4, draw: () => ctx.drawImage(sprites.wildGrass[(grassFrame + x + y) % 2], x * TILE, y * TILE) });
           if (t.crop) {
             const def = CROPS[t.crop.id];
             const ratio = t.crop.days / def.growDays;
@@ -312,46 +345,40 @@
                   ctx.fillStyle = '#fff9b3';
                   ctx.fillRect(x * TILE + 12, y * TILE - 4 + Math.round(Math.sin(this.time * 4 + x)), 2, 2);
                 } else if (stage < 3 && t.soil === 1 && state.minuteOfDay >= 10 * 60 && state.weather !== 'rain') {
-                  const bob = Math.sin(this.time * 3 + x) * 1;
                   ctx.fillStyle = '#58c0f0';
-                  ctx.fillRect(x * TILE + 7, y * TILE - 6 + bob, 2, 3);
+                  ctx.fillRect(x * TILE + 7, y * TILE - 6 + Math.sin(this.time * 3 + x), 2, 3);
                 }
               },
             });
           }
         }
       }
-
-      // Decorations
+      // Decorations (picnic mats drawn low under feet!)
       for (const d of state.decors) {
+        const low = d.id === 'picnic_mat';
         drawables.push({
-          sortY: (d.y + 1) * TILE - 2,
+          sortY: low ? d.y * TILE : (d.y + 1) * TILE - 2,
           draw: () => {
             const dx = d.x * TILE; const dy = d.y * TILE;
             if (d.id === 'flower_bed') ctx.drawImage(sprites.decor.flower_bed, dx, dy);
-            else if (d.id === 'hay_bale') {
-              this.drawShadow(ctx, dx + 9, dy + 14, 9, 3);
-              ctx.drawImage(sprites.decor.hay_bale, dx - 2, dy - 2);
-            } else if (d.id === 'lantern') {
-              this.drawShadow(ctx, dx + 8, dy + 15, 5, 2);
-              ctx.drawImage(lighting.isNight ? sprites.decor.lantern_night : sprites.decor.lantern_day, dx, dy - 8);
-            }
+            else if (d.id === 'picnic_mat') ctx.drawImage(sprites.decor.picnic_mat, dx - 6, dy - 2);
+            else if (d.id === 'bench') { this.drawShadow(ctx, dx + 8, dy + 14, 12, 3); ctx.drawImage(sprites.decor.bench, dx - 6, dy - 2); }
+            else if (d.id === 'sakura_pot') { this.drawShadow(ctx, dx + 8, dy + 14, 7, 3); ctx.drawImage(sprites.decor.sakura_pot, dx - 1, dy - 8); }
+            else if (d.id === 'hay_bale') { this.drawShadow(ctx, dx + 9, dy + 14, 9, 3); ctx.drawImage(sprites.decor.hay_bale, dx - 2, dy - 2); }
+            else if (d.id === 'lantern') { this.drawShadow(ctx, dx + 8, dy + 15, 5, 2); ctx.drawImage(lighting.isNight ? sprites.decor.lantern_night : sprites.decor.lantern_day, dx, dy - 8); }
           },
         });
       }
-
       // Ground items
       for (const item of state.groundItems) {
         drawables.push({
           sortY: item.y,
           draw: () => {
-            const bob = Math.sin(this.time * 3 + item.bobPhase) * 1;
             this.drawShadow(ctx, item.x, item.y + 2, 5, 2);
-            ctx.drawImage(sprites.icons[item.kind], Math.round(item.x - 6), Math.round(item.y - 10 + bob), 12, 12);
+            ctx.drawImage(sprites.icons[item.kind], Math.round(item.x - 6), Math.round(item.y - 10 + Math.sin(this.time * 3 + item.bobPhase)), 12, 12);
           },
         });
       }
-
       // Animals
       for (const a of state.animals) {
         drawables.push({
@@ -366,20 +393,14 @@
             const sheet = a.kind === 'chicken'
               ? sprites.chickens[a.variant][isBaby ? 'baby' : 'adult'][pose]
               : sprites.cows[a.variant][isBaby ? 'baby' : 'adult'][pose];
-
             const jump = Math.sin(a.bounce * Math.PI) * 5;
             const sqX = a.bounce > 0.05 ? 1 + Math.sin(a.bounce * Math.PI * 2) * 0.1 : 1;
-            const drawW = sheet.width * sqX;
-            const drawH = sheet.height / sqX;
+            const drawW = sheet.width * sqX; const drawH = sheet.height / sqX;
 
-            // Golden starlight aura for high-bond companions!
             if (a.friendship >= 80) {
               ctx.fillStyle = `rgba(255, 235, 130, ${0.18 + Math.sin(this.time * 4) * 0.08})`;
-              ctx.beginPath();
-              ctx.ellipse(Math.round(a.x), Math.round(a.y), a.kind === 'cow' ? 14 : 9, 5, 0, 0, Math.PI * 2);
-              ctx.fill();
+              ctx.beginPath(); ctx.ellipse(Math.round(a.x), Math.round(a.y), a.kind === 'cow' ? 14 : 9, 5, 0, 0, Math.PI * 2); ctx.fill();
             }
-
             this.drawShadow(ctx, a.x, a.y + 1, a.kind === 'cow' ? (isBaby ? 8 : 11) : (isBaby ? 4 : 6), a.kind === 'cow' ? 4 : 2.5);
             ctx.save();
             ctx.translate(Math.round(a.x), Math.round(a.y - jump));
@@ -389,12 +410,10 @@
 
             const topY = a.y - (a.kind === 'cow' ? 25 : 18) - jump;
             if (a.state === 'sleep') {
-              ctx.fillStyle = '#fff5d6';
-              ctx.font = 'bold 6px sans-serif';
+              ctx.fillStyle = '#fff5d6'; ctx.font = 'bold 6px sans-serif';
               ctx.fillText('Z', a.x + 6, topY + Math.sin(this.time * 2 + a.x) * 2);
             } else if (a.state === 'rush') {
-              ctx.fillStyle = '#ffe066';
-              ctx.font = 'bold 8px sans-serif';
+              ctx.fillStyle = '#ffe066'; ctx.font = 'bold 8px sans-serif';
               ctx.fillText('!', a.x, topY);
             } else if (a.kind === 'cow' && a.productReady) {
               this.drawBubble(ctx, a.x, topY - 2 + Math.sin(this.time * 4) * 1.5, sprites.icons[a.milkGolden ? 'golden_milk' : 'milk']);
@@ -404,7 +423,6 @@
           },
         });
       }
-
       // Player
       drawables.push({
         sortY: state.player.y,
@@ -412,6 +430,10 @@
           const p = state.player;
           const spr = sprites.player[p.dir][p.actionTimer > 0 ? 3 : p.step];
           const jump = Math.sin(p.bounce * Math.PI) * 2.5;
+          if (state.buffs.speed > 0 || state.buffs.luck > 0) {
+            ctx.fillStyle = `rgba(255, 240, 140, ${0.18 + Math.sin(this.time * 6) * 0.08})`;
+            ctx.beginPath(); ctx.ellipse(Math.round(p.x), Math.round(p.y), 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+          }
           this.drawShadow(ctx, p.x, p.y + 1, 7, 3);
           ctx.drawImage(spr, Math.round(p.x - 10), Math.round(p.y - 26 - jump));
         },
@@ -420,32 +442,35 @@
       drawables.sort((a, b) => a.sortY - b.sortY);
       for (const d of drawables) d.draw();
 
+      // Festive Finale Bunting Flags!
+      if (state.chaptersDone.finale) {
+        const cols = ['#ff8599', '#ffe066', '#82d9ff', '#9be884'];
+        for (let i = 0; i < 10; i++) {
+          ctx.fillStyle = cols[i % 4];
+          ctx.fillRect((10 + i * 1.1) * TILE, 7.6 * TILE + Math.sin(i * 0.7) * 3, 5, 4);
+        }
+      }
+
       // 3. PARTICLES
       for (const pt of particles.list) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.maxLife)) * (pt.kind === 'smoke' || pt.kind === 'steam' ? 0.45 : 1);
         if (pt.kind === 'heart') ctx.drawImage(sprites.icons.heart, Math.round(pt.x - 4), Math.round(pt.y - 4), 8, 8);
-        else {
-          ctx.fillStyle = pt.color;
-          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), Math.max(1, Math.round(pt.size)), Math.max(1, Math.round(pt.size)));
-        }
+        else { ctx.fillStyle = pt.color; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), Math.max(1, Math.round(pt.size)), Math.max(1, Math.round(pt.size))); }
         ctx.restore();
       }
 
-      // 4. CLOUDS & BUTTERFLIES / FIREFLIES / RAIN
+      // 4. CLOUDS, BUTTERFLIES, RAIN
       if (state.weather !== 'rain') {
         ctx.fillStyle = 'rgba(22, 52, 42, 0.08)';
         for (const cl of particles.clouds) {
-          ctx.beginPath();
-          ctx.ellipse(cl.x, cl.y, cl.w * 0.5, cl.h * 0.4, 0, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cl.x, cl.y, cl.w * 0.5, cl.h * 0.4, 0, 0, Math.PI * 2); ctx.fill();
         }
       }
       for (const am of particles.ambients) {
         if (state.weather === 'rain') continue;
         if (lighting.isNight) {
-          const glow = 0.45 + Math.sin(am.phase * 1.4) * 0.45;
-          ctx.fillStyle = `rgba(255, 240, 140, ${glow})`;
+          ctx.fillStyle = `rgba(255, 240, 140, ${0.45 + Math.sin(am.phase * 1.4) * 0.45})`;
           ctx.fillRect(Math.round(am.x), Math.round(am.y), 2, 2);
         } else {
           const flap = Math.sin(am.phase * 3) > 0 ? 1 : 0;
@@ -455,53 +480,34 @@
         }
       }
       if (state.weather === 'rain') {
-        ctx.strokeStyle = 'rgba(205, 236, 255, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (const r of particles.rainDrops) {
-          ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - r.len * 0.25, r.y + r.len);
-        }
+        ctx.strokeStyle = 'rgba(205, 236, 255, 0.55)'; ctx.lineWidth = 1; ctx.beginPath();
+        for (const r of particles.rainDrops) { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - r.len * 0.25, r.y + r.len); }
         ctx.stroke();
       }
 
       // 5. LIGHTING & WARM NIGHT LAMPS
       if (lighting.color && lighting.alpha > 0) {
-        ctx.save();
-        ctx.globalAlpha = lighting.alpha;
-        ctx.fillStyle = lighting.color;
-        ctx.fillRect(0, 0, MAP_W * TILE, MAP_H * TILE);
-        ctx.restore();
+        ctx.save(); ctx.globalAlpha = lighting.alpha; ctx.fillStyle = lighting.color;
+        ctx.fillRect(0, 0, MAP_W * TILE, MAP_H * TILE); ctx.restore();
       }
       if (lighting.isNight) {
         const glow = (gx, gy, r) => {
           const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
-          g.addColorStop(0, 'rgba(255, 224, 130, 0.36)');
-          g.addColorStop(1, 'rgba(255, 200, 90, 0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(gx, gy, r, 0, Math.PI * 2);
-          ctx.fill();
+          g.addColorStop(0, 'rgba(255, 224, 130, 0.36)'); g.addColorStop(1, 'rgba(255, 200, 90, 0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.fill();
         };
         glow((BUILDINGS.house.x + 3) * TILE, (BUILDINGS.house.y + 3) * TILE, 54);
-        glow((BUILDINGS.house.x + 4.5) * TILE, (BUILDINGS.house.y + 3) * TILE, 42);
         glow((STATIONS.skillet.x + 0.5) * TILE, (STATIONS.skillet.y + 0.5) * TILE, 36);
-        for (const d of state.decors) {
-          if (d.id === 'lantern') glow((d.x + 0.5) * TILE, d.y * TILE + 2, 46);
-        }
+        for (const d of state.decors) if (d.id === 'lantern') glow((d.x + 0.5) * TILE, d.y * TILE + 2, 46);
       }
 
-      // 6. FLOATING POPUP TEXT (crisp outline against light paths!)
+      // 6. FLOATING TEXT (crisp warm brown outline)
       ctx.font = 'bold 7px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = '#432b24';
-      ctx.lineJoin = 'round';
+      ctx.textAlign = 'center'; ctx.lineWidth = 2.2; ctx.strokeStyle = '#432b24'; ctx.lineJoin = 'round';
       for (const f of particles.floats) {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, f.life / f.maxLife));
+        ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, f.life / f.maxLife));
         ctx.strokeText(f.text, Math.round(f.x), Math.round(f.y));
-        ctx.fillStyle = f.color;
-        ctx.fillText(f.text, Math.round(f.x), Math.round(f.y));
+        ctx.fillStyle = f.color; ctx.fillText(f.text, Math.round(f.x), Math.round(f.y));
         ctx.restore();
       }
 
@@ -511,19 +517,13 @@
 
     drawShadow(ctx, cx, cy, rx, ry) {
       ctx.fillStyle = 'rgba(48, 36, 28, 0.22)';
-      ctx.beginPath();
-      ctx.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     }
 
     drawBubble(ctx, cx, cy, iconCanvas) {
-      const bx = Math.round(cx - 7);
-      const by = Math.round(cy - 12);
-      ctx.fillStyle = '#432b24';
-      ctx.fillRect(bx, by + 1, 14, 12);
-      ctx.fillRect(bx + 1, by, 12, 14);
-      ctx.fillStyle = '#fffaf0';
-      ctx.fillRect(bx + 1, by + 1, 12, 12);
+      const bx = Math.round(cx - 7); const by = Math.round(cy - 12);
+      ctx.fillStyle = '#432b24'; ctx.fillRect(bx, by + 1, 14, 12); ctx.fillRect(bx + 1, by, 12, 14);
+      ctx.fillStyle = '#fffaf0'; ctx.fillRect(bx + 1, by + 1, 12, 12);
       if (iconCanvas) ctx.drawImage(iconCanvas, bx + 2, by + 2, 10, 10);
     }
   }
