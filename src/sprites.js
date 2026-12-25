@@ -1224,6 +1224,35 @@
       px(ctx, 6, 6, 2, 4, '#eafffd');
       return autoOutline(c);
     }
+    if (kind === 'page') {
+      rbox(ctx, 3, 2, 10, 12, '#fff5cc', PAL.outline);
+      px(ctx, 5, 5, 6, 1, '#d98a3b');
+      px(ctx, 5, 8, 6, 1, '#e8a856');
+      px(ctx, 5, 11, 4, 1, '#e8a856');
+      dot(ctx, 11, 3, '#ff6e82');
+      return c;
+    }
+    if (kind === 'bottle') {
+      px(ctx, 6, 2, 4, 2, '#b8834b');
+      px(ctx, 5, 4, 6, 9, '#9ce8f5');
+      px(ctx, 6, 6, 4, 5, '#fff4cf');
+      dot(ctx, 6, 5, '#ffffff');
+      return autoOutline(c);
+    }
+    if (kind === 'fish') {
+      px(ctx, 3, 6, 8, 5, '#ff9a52');
+      px(ctx, 11, 5, 3, 7, '#ff7742');
+      dot(ctx, 5, 7, PAL.outline);
+      px(ctx, 6, 9, 3, 1, '#ffe599');
+      return autoOutline(c);
+    }
+    if (kind === 'shell') {
+      px(ctx, 3, 6, 10, 7, '#ffc2dc');
+      px(ctx, 5, 4, 6, 9, '#ffe3f0');
+      px(ctx, 6, 12, 4, 2, '#d482a6');
+      dot(ctx, 7, 6, '#ffffff');
+      return autoOutline(c);
+    }
     if (kind === 'happy_cookie') {
       px(ctx, 4, 4, 8, 8, '#e8ad66');
       px(ctx, 3, 5, 10, 6, '#e8ad66');
@@ -1371,6 +1400,165 @@
     return autoOutline(c, PAL.outline);
   }
 
+  // ---------------- V3 WINDMILL, BASKET, NEST, CART & PORTRAITS ----------------
+  function buildWindmillTower() {
+    const { c, ctx } = makeCanvas(64, 72);
+    px(ctx, 16, 46, 32, 24, PAL.cream);
+    px(ctx, 18, 30, 28, 18, PAL.cream);
+    px(ctx, 20, 18, 24, 14, PAL.cream);
+    px(ctx, 40, 46, 8, 24, PAL.creamShade);
+    px(ctx, 39, 30, 7, 18, PAL.creamShade);
+    px(ctx, 38, 18, 6, 14, PAL.creamShade);
+    px(ctx, 14, 62, 36, 8, PAL.stoneMid);
+    px(ctx, 15, 63, 34, 2, PAL.stoneLight);
+    px(ctx, 18, 12, 28, 8, PAL.roofRed);
+    px(ctx, 22, 6, 20, 7, PAL.roofRedLight);
+    px(ctx, 28, 2, 8, 5, PAL.roofRedLight);
+    rbox(ctx, 25, 50, 14, 18, PAL.woodMid, PAL.outline);
+    px(ctx, 27, 52, 10, 14, PAL.woodLight);
+    rbox(ctx, 27, 34, 10, 9, '#94d5f0', PAL.outline);
+    px(ctx, 31, 35, 1, 7, PAL.cream);
+    rbox(ctx, 27, 18, 10, 10, PAL.woodDark, PAL.outline);
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildWindmillBlades() {
+    const { c, ctx } = makeCanvas(64, 64);
+    const arm = (x, y, w, h, clothX, clothY, cw, ch) => {
+      px(ctx, clothX, clothY, cw, ch, '#fff6df');
+      px(ctx, clothX + 1, clothY + 1, Math.max(1, cw - 2), Math.max(1, ch - 2), '#fde8bd');
+      px(ctx, x, y, w, h, PAL.woodDark);
+    };
+    arm(31, 4, 2, 28, 33, 5, 8, 22);
+    arm(31, 32, 2, 28, 23, 37, 8, 22);
+    arm(32, 31, 28, 2, 37, 33, 22, 8);
+    arm(4, 31, 28, 2, 5, 23, 22, 8);
+    rbox(ctx, 29, 29, 6, 6, PAL.woodMid, PAL.outline);
+    px(ctx, 31, 31, 2, 2, PAL.gold);
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildEggBasket(hasItems = false) {
+    const { c, ctx } = makeCanvas(20, 20);
+    rbox(ctx, 3, 9, 14, 9, '#c99357', PAL.outline);
+    px(ctx, 4, 11, 12, 2, '#a8703b');
+    px(ctx, 4, 14, 12, 2, '#a8703b');
+    px(ctx, 4, 5, 2, 5, PAL.woodDark);
+    px(ctx, 14, 5, 2, 5, PAL.woodDark);
+    px(ctx, 5, 4, 10, 2, PAL.woodLight);
+    if (hasItems) {
+      px(ctx, 5, 7, 4, 5, '#fff9ee');
+      px(ctx, 10, 6, 4, 6, '#ffd659');
+      dot(ctx, 6, 8, '#ffffff');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildCalfNest(active = false) {
+    const { c, ctx } = makeCanvas(32, 20);
+    px(ctx, 2, 7, 28, 11, '#d9a44c');
+    px(ctx, 4, 5, 24, 11, '#f4cf73');
+    px(ctx, 6, 8, 20, 6, '#a87131');
+    if (active) {
+      px(ctx, 8, 7, 16, 8, '#ffd4e0');
+      px(ctx, 10, 9, 4, 3, '#fff6fa');
+      px(ctx, 17, 10, 4, 3, '#ff9eb5');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildMarketCart() {
+    const { c, ctx } = makeCanvas(52, 44);
+    rbox(ctx, 8, 32, 10, 10, PAL.woodDark, PAL.outline);
+    px(ctx, 11, 35, 4, 4, PAL.woodLight);
+    rbox(ctx, 34, 32, 10, 10, PAL.woodDark, PAL.outline);
+    px(ctx, 37, 35, 4, 4, PAL.woodLight);
+    rbox(ctx, 6, 20, 40, 16, '#c4834c', PAL.outline);
+    px(ctx, 8, 22, 36, 4, '#e3a66f');
+    px(ctx, 3, 5, 46, 12, PAL.outline);
+    for (let x = 4; x < 48; x += 7) {
+      const col = Math.floor((x - 4) / 7) % 2 === 0 ? '#f5b249' : PAL.cream;
+      px(ctx, x, 6, 7, 10, col);
+      px(ctx, x + 1, 16, 5, 2, col);
+    }
+    rbox(ctx, 12, 18, 6, 6, '#ff9eb5', PAL.outline);
+    rbox(ctx, 21, 18, 6, 6, '#87d8f5', PAL.outline);
+    rbox(ctx, 31, 17, 7, 7, '#ffe066', PAL.outline);
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildDecorPicnic() {
+    const { c, ctx } = makeCanvas(28, 20);
+    for (let y = 2; y < 18; y += 4) {
+      for (let x = 2; x < 26; x += 4) {
+        px(ctx, x, y, 4, 4, ((x + y) / 4) % 2 === 0 ? '#f07878' : '#fff7eb');
+      }
+    }
+    px(ctx, 10, 7, 4, 4, '#fffdf7'); dot(ctx, 11, 8, '#f0a642');
+    px(ctx, 16, 8, 5, 4, '#e0a058');
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildDecorBench() {
+    const { c, ctx } = makeCanvas(28, 18);
+    px(ctx, 4, 11, 3, 6, PAL.woodDark);
+    px(ctx, 21, 11, 3, 6, PAL.woodDark);
+    rbox(ctx, 2, 4, 24, 5, PAL.woodLight, PAL.outline);
+    rbox(ctx, 2, 8, 24, 5, PAL.woodMid, PAL.outline);
+    px(ctx, 3, 9, 22, 1, '#ebd0a2');
+    return c;
+  }
+
+  function buildDecorSakura() {
+    const { c, ctx } = makeCanvas(18, 24);
+    rbox(ctx, 5, 16, 8, 6, '#d97a5a', PAL.outline);
+    px(ctx, 8, 11, 2, 6, PAL.woodDark);
+    px(ctx, 3, 4, 12, 8, '#ffb5cc');
+    px(ctx, 5, 2, 8, 10, '#ffd4e3');
+    dot(ctx, 6, 4, '#fff7fa'); dot(ctx, 11, 6, '#ff85ab'); dot(ctx, 9, 3, '#fff7fa');
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildPortrait(charId) {
+    const { c, ctx } = makeCanvas(24, 24);
+    const bg = { maiya: '#ffe4dc', oak: '#f2e4ce', suzuran: '#def2fc', captain: '#fff0d4' }[charId] || '#fff5e0';
+    px(ctx, 0, 0, 24, 24, bg);
+    if (charId === 'captain') {
+      px(ctx, 6, 4, 4, 4, '#f09c48'); px(ctx, 14, 4, 4, 4, '#f09c48');
+      px(ctx, 7, 5, 2, 2, '#ffb5c4'); px(ctx, 15, 5, 2, 2, '#ffb5c4');
+      px(ctx, 5, 7, 14, 11, '#f5ab56');
+      px(ctx, 7, 12, 10, 6, '#fff4df');
+      px(ctx, 8, 10, 2, 2, PAL.outline); px(ctx, 14, 10, 2, 2, PAL.outline);
+      dot(ctx, 8, 10, '#fff'); dot(ctx, 14, 10, '#fff');
+      dot(ctx, 11, 13, '#e8788a'); px(ctx, 12, 13, 1, 1, '#e8788a');
+      px(ctx, 5, 17, 14, 5, '#e25e56');
+      px(ctx, 14, 19, 3, 5, '#e25e56');
+      return c;
+    }
+    const hair = charId === 'maiya' ? '#d96c4e' : charId === 'oak' ? '#eef0f5' : '#6380b8';
+    const shirt = charId === 'maiya' ? '#fff7e8' : charId === 'oak' ? '#8c6042' : '#d6f0ff';
+    px(ctx, 5, 17, 14, 7, shirt);
+    if (charId === 'maiya') px(ctx, 8, 18, 8, 6, '#e25e56');
+    px(ctx, 6, 6, 12, 11, '#ffe0c7');
+    px(ctx, 5, 4, 14, 6, hair);
+    px(ctx, 4, 7, 2, 7, hair); px(ctx, 18, 7, 2, 7, hair);
+    px(ctx, 8, 11, 2, 2, PAL.outline); px(ctx, 14, 11, 2, 2, PAL.outline);
+    dot(ctx, 8, 11, '#fff'); dot(ctx, 14, 11, '#fff');
+    dot(ctx, 7, 13, '#ff9aa8'); dot(ctx, 16, 13, '#ff9aa8');
+    if (charId === 'oak') {
+      px(ctx, 6, 14, 12, 5, '#eef0f5');
+      px(ctx, 8, 18, 8, 3, '#dce0ea');
+    } else if (charId === 'suzuran') {
+      px(ctx, 4, 2, 16, 4, '#5e96cc');
+      px(ctx, 7, 1, 10, 2, '#82b9eb');
+      px(ctx, 10, 14, 4, 1, '#d97a72');
+    } else {
+      px(ctx, 5, 3, 14, 3, '#fff9ed');
+      px(ctx, 10, 14, 4, 1, '#d96f68');
+    }
+    return c;
+  }
+
   function buildAll() {
     const sprites = {
       grass: buildGrassTiles(),
@@ -1389,6 +1577,13 @@
       shipping: buildShippingBox(),
       shop: buildShopKiosk(),
       orderBoard: buildOrderBoard(),
+      windmillTower: buildWindmillTower(),
+      windmillBlades: buildWindmillBlades(),
+      eggBasketEmpty: buildEggBasket(false),
+      eggBasketFull: buildEggBasket(true),
+      calfNestEmpty: buildCalfNest(false),
+      calfNestActive: buildCalfNest(true),
+      marketCart: buildMarketCart(),
       skillet: [buildSkillet(0), buildSkillet(1)],
       churn: [buildChurn(0), buildChurn(1)],
       compost: [buildCompost(0), buildCompost(1)],
@@ -1405,7 +1600,12 @@
         lantern_day: buildDecorLantern(false),
         lantern_night: buildDecorLantern(true),
         hay_bale: buildDecorHayBale(),
+        picnic_mat: buildDecorPicnic(),
+        bench: buildDecorBench(),
+        sakura_pot: buildDecorSakura(),
       },
+      portraits: {},
+      portraitUrls: {},
       player: [],
       chickens: {},
       cows: {},
@@ -1456,6 +1656,7 @@
       'hoe', 'watering_can', 'scythe', 'hand',
       'egg', 'golden_egg', 'milk', 'golden_milk',
       'fertilizer', 'hay', 'coin', 'heart', 'badge', 'bell', 'sprinkler',
+      'page', 'bottle', 'fish', 'shell',
       'sunny', 'breeze', 'rain',
       'radish', 'wheat', 'carrot', 'tomato', 'strawberry', 'sunflower',
       'seed_radish', 'seed_wheat', 'seed_carrot', 'seed_tomato', 'seed_strawberry', 'seed_sunflower',
@@ -1475,6 +1676,13 @@
     sprites.iconUrls.decor_flower = sprites.decor.flower_bed.toDataURL();
     sprites.iconUrls.decor_lantern = sprites.decor.lantern_night.toDataURL();
     sprites.iconUrls.decor_haybale = sprites.decor.hay_bale.toDataURL();
+    sprites.iconUrls.decor_picnic = sprites.decor.picnic_mat.toDataURL();
+    sprites.iconUrls.decor_bench = sprites.decor.bench.toDataURL();
+    sprites.iconUrls.decor_sakura = sprites.decor.sakura_pot.toDataURL();
+    for (const cid of ['maiya', 'oak', 'suzuran', 'captain']) {
+      sprites.portraits[cid] = buildPortrait(cid);
+      sprites.portraitUrls[cid] = sprites.portraits[cid].toDataURL();
+    }
 
     FG.sprites = sprites;
     return sprites;
