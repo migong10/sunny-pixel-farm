@@ -969,6 +969,20 @@
         dot(ctx, 5, 11, '#ffe46b');
         dot(ctx, 10, 14, '#ffe46b');
       }
+    } else if (cropId === 'strawberry') {
+      px(ctx, 4, 13, 8, 8, '#4ea649');
+      px(ctx, 3, 11, 10, 6, '#6cd45f');
+      if (stage === 2) {
+        dot(ctx, 5, 13, '#fff9e6');
+        dot(ctx, 10, 15, '#fff9e6');
+        dot(ctx, 8, 12, '#ffe169');
+      } else {
+        // Plump sweet red strawberries!
+        px(ctx, 3, 14, 4, 4, '#f04f64'); dot(ctx, 4, 16, '#ffe59c'); dot(ctx, 4, 14, '#ffa8b5');
+        px(ctx, 9, 13, 4, 4, '#f04f64'); dot(ctx, 10, 15, '#ffe59c');
+        px(ctx, 6, 16, 4, 5, '#e03e55'); dot(ctx, 7, 18, '#ffe59c');
+        dot(ctx, 5, 11, '#fff9e6'); dot(ctx, 11, 11, '#fff9e6');
+      }
     } else if (cropId === 'sunflower') {
       px(ctx, 7, 9, 2, 12, '#4ba649');
       px(ctx, 4, 14, 3, 3, '#6fd160');
@@ -1137,6 +1151,86 @@
       px(ctx, 7, 11, 2, 4, '#55b34c');
       return autoOutline(c);
     }
+    if (kind === 'strawberry') {
+      px(ctx, 5, 6, 6, 7, '#f04f64');
+      px(ctx, 4, 7, 8, 4, '#f04f64');
+      px(ctx, 6, 13, 4, 1, '#d9384e');
+      px(ctx, 5, 4, 6, 2, '#5cc254');
+      dot(ctx, 6, 8, '#ffe699'); dot(ctx, 9, 9, '#ffe699'); dot(ctx, 8, 11, '#ffe699');
+      dot(ctx, 5, 7, '#ffb0bd');
+      return autoOutline(c);
+    }
+    if (kind === 'badge') {
+      px(ctx, 5, 2, 6, 10, '#ffd452');
+      px(ctx, 3, 4, 10, 6, '#ffd452');
+      px(ctx, 6, 4, 4, 6, '#fff3a8');
+      px(ctx, 6, 12, 2, 3, '#e45e6a');
+      px(ctx, 8, 12, 2, 3, '#e45e6a');
+      return autoOutline(c);
+    }
+    if (kind === 'bell') {
+      px(ctx, 6, 3, 4, 2, '#ffd659');
+      px(ctx, 4, 5, 8, 6, '#f5bc3b');
+      px(ctx, 3, 10, 10, 2, '#d9961f');
+      px(ctx, 6, 12, 4, 2, '#8a5724');
+      px(ctx, 5, 5, 2, 4, '#fff4ad');
+      return autoOutline(c);
+    }
+    if (kind === 'sprinkler') {
+      px(ctx, 7, 6, 2, 8, '#6fa358');
+      px(ctx, 3, 4, 10, 3, '#b8e07c');
+      px(ctx, 6, 1, 4, 10, '#8dd479');
+      px(ctx, 6, 4, 4, 3, '#ffd966');
+      return autoOutline(c);
+    }
+    if (kind === 'bread') {
+      px(ctx, 3, 6, 10, 7, '#d9964e');
+      px(ctx, 4, 4, 8, 3, '#f0b86e');
+      px(ctx, 6, 5, 1, 3, '#fff0c4');
+      px(ctx, 9, 5, 1, 3, '#fff0c4');
+      return autoOutline(c);
+    }
+    if (kind === 'egg_toast') {
+      rbox(ctx, 2, 4, 12, 10, '#d9974f', PAL.outline);
+      px(ctx, 4, 6, 8, 6, '#fffdf5');
+      px(ctx, 6, 7, 4, 4, '#ffbe3d');
+      dot(ctx, 7, 8, '#fff5b3');
+      return c;
+    }
+    if (kind === 'cheese') {
+      px(ctx, 3, 6, 10, 7, '#ffd24a');
+      px(ctx, 5, 4, 8, 3, '#ffe785');
+      dot(ctx, 5, 9, '#d9951f'); dot(ctx, 9, 10, '#d9951f'); dot(ctx, 8, 7, '#d9951f');
+      return autoOutline(c);
+    }
+    if (kind === 'berry_shake') {
+      px(ctx, 5, 5, 6, 9, '#ff9eb5');
+      px(ctx, 4, 4, 8, 3, '#fff6fa');
+      px(ctx, 9, 1, 2, 4, '#5ec769');
+      px(ctx, 6, 7, 2, 4, '#ffd4e0');
+      return autoOutline(c);
+    }
+    if (kind === 'pudding') {
+      px(ctx, 4, 6, 8, 7, '#ffe88a');
+      px(ctx, 5, 4, 6, 3, '#8f4d2e'); // caramel top!
+      px(ctx, 3, 12, 10, 2, '#fff9ed'); // plate
+      dot(ctx, 7, 3, '#f04f64'); // cherry!
+      return autoOutline(c);
+    }
+    if (kind === 'growth_dew') {
+      px(ctx, 6, 2, 4, 3, '#d9b57c');
+      px(ctx, 4, 5, 8, 8, '#7be0d6');
+      px(ctx, 4, 8, 8, 5, '#92a8ff');
+      px(ctx, 6, 6, 2, 4, '#eafffd');
+      return autoOutline(c);
+    }
+    if (kind === 'happy_cookie') {
+      px(ctx, 4, 4, 8, 8, '#e8ad66');
+      px(ctx, 3, 5, 10, 6, '#e8ad66');
+      dot(ctx, 6, 7, '#6e3f28'); dot(ctx, 9, 7, '#6e3f28');
+      px(ctx, 7, 9, 2, 1, '#ff8599');
+      return autoOutline(c);
+    }
     // Seed bag helper: seed_<cropId>
     if (kind.startsWith('seed_')) {
       const id = kind.slice(5);
@@ -1145,6 +1239,7 @@
         wheat: '#fff0b3',
         carrot: '#ffd7b3',
         tomato: '#ffc8c2',
+        strawberry: '#ffc7d6',
         sunflower: '#fff5b8',
       }[id] || '#f5e1bf';
       rbox(ctx, 3, 2, 10, 12, bagColor, PAL.outline);
@@ -1154,6 +1249,126 @@
       return c;
     }
     return c;
+  }
+
+  // ---------------- NEW WORKSHOP & RANCH OBJECTS ----------------
+  function buildSkillet(frame = 0) {
+    const { c, ctx } = makeCanvas(24, 28);
+    // Cozy brick hearth
+    rbox(ctx, 3, 12, 18, 14, '#c77758', PAL.outline);
+    px(ctx, 4, 13, 16, 3, '#e09978');
+    // Firebox opening
+    rbox(ctx, 7, 17, 10, 7, '#3b241d', PAL.outline);
+    // Flickering warm flame!
+    px(ctx, 9, 20 - (frame % 2), 6, 3 + (frame % 2), '#ff8c3b');
+    px(ctx, 10, 21 - (frame % 2), 4, 2, '#ffe169');
+    // Cast-iron skillet on top
+    rbox(ctx, 4, 7, 16, 6, '#565c6b', PAL.outline);
+    px(ctx, 19, 8, 4, 2, '#434857'); // handle
+    px(ctx, 6, 8, 12, 3, '#737a8c');
+    // Sunny-side egg glint when lit
+    if (frame === 1) {
+      px(ctx, 9, 8, 5, 2, '#fffdf5');
+      dot(ctx, 11, 8, '#ffbe3d');
+    }
+    return c;
+  }
+
+  function buildChurn(frame = 0) {
+    const { c, ctx } = makeCanvas(24, 28);
+    const tilt = frame === 1 ? 1 : 0;
+    // Wooden butter barrel
+    rbox(ctx, 5 + tilt, 9, 14, 16, PAL.woodMid, PAL.outline);
+    px(ctx, 7 + tilt, 10, 4, 13, PAL.woodLight);
+    // Iron hoops
+    px(ctx, 5 + tilt, 12, 14, 2, PAL.stoneMid);
+    px(ctx, 5 + tilt, 20, 14, 2, PAL.stoneMid);
+    // Handle plunger bobbing
+    px(ctx, 11 + tilt, 3 - frame, 2, 7 + frame, PAL.woodLight);
+    px(ctx, 8 + tilt, 2 - frame, 8, 2, PAL.cream);
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildCompost(frame = 0) {
+    const { c, ctx } = makeCanvas(24, 28);
+    rbox(ctx, 4, 10, 16, 15, '#7e6346', PAL.outline);
+    px(ctx, 5, 11, 14, 3, '#523b2a');
+    px(ctx, 6, 11, 12, 2, '#75533a');
+    // Magic sprout pulsing on top!
+    px(ctx, 11, 6 - frame, 2, 6 + frame, '#5ec95b');
+    px(ctx, 7, 5 - frame, 4, 3, '#8de876');
+    px(ctx, 13, 4 - frame, 4, 3, '#aef294');
+    // Cute flower emblem
+    dot(ctx, 9, 18, '#b8f28a'); dot(ctx, 14, 17, '#ffe680');
+    return c;
+  }
+
+  function buildBellPost(swing = 0) {
+    const { c, ctx } = makeCanvas(20, 32);
+    // Timber post + crossbar
+    rbox(ctx, 8, 6, 4, 24, PAL.woodMid, PAL.outline);
+    px(ctx, 9, 7, 1, 22, PAL.woodLight);
+    rbox(ctx, 4, 5, 14, 4, PAL.woodDark, PAL.outline);
+    // Golden swinging ranch bell!
+    const bx = 11 + swing;
+    px(ctx, bx, 9, 2, 2, PAL.outline);
+    px(ctx, bx - 2, 11, 6, 6, '#f5bc3b');
+    px(ctx, bx - 3, 16, 8, 2, '#d9961f');
+    px(ctx, bx - 1, 12, 2, 4, '#fff4ad');
+    dot(ctx, bx, 18, PAL.outline);
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildIncubator(hasEgg = false, wob = 0) {
+    const { c, ctx } = makeCanvas(20, 20);
+    // Cozy woven straw nest
+    px(ctx, 2, 10, 16, 8, '#d49d46');
+    px(ctx, 4, 8, 12, 9, '#f2ca6b');
+    px(ctx, 5, 10, 10, 4, '#a87131');
+    if (hasEgg) {
+      px(ctx, 7 + wob, 5, 6, 8, '#fff9ee');
+      px(ctx, 6 + wob, 7, 8, 5, '#fff9ee');
+      dot(ctx, 8 + wob, 8, '#ffbfcc');
+      dot(ctx, 11 + wob, 9, '#ffd659');
+      dot(ctx, 7 + wob, 6, '#ffffff');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildOrderBoard() {
+    const { c, ctx } = makeCanvas(36, 32);
+    // Wooden stand legs
+    px(ctx, 6, 20, 3, 11, PAL.woodDark);
+    px(ctx, 27, 20, 3, 11, PAL.woodDark);
+    // Pitched mini awning roof
+    px(ctx, 2, 4, 32, 6, PAL.roofRed);
+    px(ctx, 4, 2, 28, 3, PAL.roofRedLight);
+    px(ctx, 2, 9, 32, 2, PAL.cream);
+    // Cork board
+    rbox(ctx, 4, 11, 28, 14, '#c78c54', PAL.outline);
+    // 3 cute pinned order notes!
+    px(ctx, 6, 13, 6, 8, '#fff9e6'); dot(ctx, 9, 13, '#e4584c');
+    px(ctx, 15, 13, 6, 8, '#ffeef2'); dot(ctx, 18, 13, '#5c96cc');
+    px(ctx, 24, 13, 6, 8, '#eefae6'); dot(ctx, 27, 13, '#f2a13e');
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildSprinkler(frame = 0) {
+    const { c, ctx } = makeCanvas(16, 16);
+    px(ctx, 7, 6, 2, 9, PAL.outline);
+    px(ctx, 7, 7, 1, 7, '#7dbf60');
+    if (frame === 0) {
+      px(ctx, 3, 5, 10, 2, '#c8e884');
+      px(ctx, 7, 1, 2, 10, '#8dd479');
+    } else {
+      px(ctx, 4, 2, 2, 2, '#c8e884');
+      px(ctx, 10, 8, 2, 2, '#c8e884');
+      px(ctx, 10, 2, 2, 2, '#8dd479');
+      px(ctx, 4, 8, 2, 2, '#8dd479');
+      px(ctx, 5, 4, 6, 4, '#a6df74');
+    }
+    px(ctx, 6, 4, 4, 4, '#ffd966');
+    return autoOutline(c, PAL.outline);
   }
 
   function buildAll() {
@@ -1173,6 +1388,17 @@
       well: buildWell(),
       shipping: buildShippingBox(),
       shop: buildShopKiosk(),
+      orderBoard: buildOrderBoard(),
+      skillet: [buildSkillet(0), buildSkillet(1)],
+      churn: [buildChurn(0), buildChurn(1)],
+      compost: [buildCompost(0), buildCompost(1)],
+      bell: [buildBellPost(0), buildBellPost(-1), buildBellPost(1)],
+      incubator: {
+        empty: buildIncubator(false, 0),
+        egg0: buildIncubator(true, 0),
+        egg1: buildIncubator(true, 1),
+      },
+      sprinkler: [buildSprinkler(0), buildSprinkler(1)],
       trees: [buildTree(0), buildTree(1), buildTree(2)],
       decor: {
         flower_bed: buildDecorFlower(),
@@ -1229,10 +1455,11 @@
     const iconKeys = [
       'hoe', 'watering_can', 'scythe', 'hand',
       'egg', 'golden_egg', 'milk', 'golden_milk',
-      'fertilizer', 'hay', 'coin', 'heart',
+      'fertilizer', 'hay', 'coin', 'heart', 'badge', 'bell', 'sprinkler',
       'sunny', 'breeze', 'rain',
-      'radish', 'wheat', 'carrot', 'tomato', 'sunflower',
-      'seed_radish', 'seed_wheat', 'seed_carrot', 'seed_tomato', 'seed_sunflower',
+      'radish', 'wheat', 'carrot', 'tomato', 'strawberry', 'sunflower',
+      'seed_radish', 'seed_wheat', 'seed_carrot', 'seed_tomato', 'seed_strawberry', 'seed_sunflower',
+      'bread', 'egg_toast', 'cheese', 'berry_shake', 'pudding', 'growth_dew', 'happy_cookie',
     ];
     for (const k of iconKeys) {
       sprites.icons[k] = buildIcon(k);
