@@ -110,6 +110,16 @@
     levelUp() {
       [392, 523.25, 659.25, 783.99, 1046.5].forEach((n, i) => this.tone(n, 0.28, 'sine', 0.085, i * 0.08));
     }
+    splash() {
+      this.noise(0.18, 1500, 0.08, 0, 'bandpass');
+      this.tone(420, 0.09, 'sine', 0.06, 0.04, 680);
+    }
+    pageFound() {
+      [523.25, 659.25, 783.99, 987.77, 1318.5].forEach((n, i) => this.tone(n, 0.24, 'triangle', 0.08, i * 0.075));
+    }
+    place() {
+      this.tone(260, 0.06, 'triangle', 0.07, 0, 340);
+    }
   }
 
   FG.audio = new SoundEngine();
