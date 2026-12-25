@@ -4,7 +4,7 @@
     TILE, MAP_W, MAP_H, CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES,
     ANIMALS, FARM_LEVELS, ORDER_TEMPLATES, QUALITY_MULT, SEASONS,
     CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PHONE_MESSAGES,
-    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY, SAVE_BAK_KEY, LEGACY_V3_KEY,
+    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY, SAVE_BAK_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY,
   } = FG.CONST;
 
   function hash2(x, y) {
@@ -212,14 +212,14 @@
     ];
 
     const state = {
-      version: 4,
+      version: 5,
       day: 1,
-      seasonIdx: 0, // 0=spring,1=summer,2=autumn,3=winter (7 days per season!)
+      seasonIdx: 0,
       minuteOfDay: 7 * 60,
       weather: 'sunny',
       gold: 160,
       badges: 0,
-      mood: 72, // replaces harsh stamina punishment!
+      mood: 72,
       career: 'designer',
       prologueDone: false,
       endingChoice: null,
@@ -234,13 +234,20 @@
       sprinklerInventory: 0,
       sprinklers: [{ x: 5, y: 11 }],
       decorInventory: {},
+      decorState: {}, // { 'x,y': { wateredToday, lanternCool, hayPulledToday, picnicSnack } }
+      windmillProject: { vinesCleared: false, bladesFixed: false, mountedPages: [] },
+      coopTroughFilled: false,
+      barnTroughFilled: false,
+      storageBox: [],
+      marketStall: { slots: [], soldToday: 0 },
+      hasUnreadMail: true,
       incubator: { active: false, daysLeft: 0 },
       calfNest: { active: false, daysLeft: 0 },
       eggBasket: [],
       stations: {
-        skillet: { recipeId: null, elapsed: 0, duration: 0, ready: null },
-        churn: { recipeId: null, elapsed: 0, duration: 0, ready: null },
-        compost: { recipeId: null, elapsed: 0, duration: 0, ready: null },
+        skillet: { recipeId: null, elapsed: 0, duration: 0, ready: null, queue: [] },
+        churn: { recipeId: null, elapsed: 0, duration: 0, ready: null, queue: [] },
+        compost: { recipeId: null, elapsed: 0, duration: 0, ready: null, queue: [] },
       },
       bellSwingTimer: 0,
       buffs: { speed: 0, bond: 0, luck: 0 },
@@ -564,8 +571,10 @@
     const r = RECIPES.find((x) => x.id === recipeId);
     if (!r) return { ok: false, msg: '配方不存在' };
     const st = state.stations[r.station];
-    if (st.recipeId || st.ready) return { ok: false, msg: '工坊忙碌或有成品待领取！' };
+    st.queue = st.queue || [];
     if (getFarmLevel(state.badges).level < r.unlockLevel) return { ok: false, msg: `需要牧场 Lv.${r.unlockLevel}` };
+    const busy = !!st.recipeId || !!st.ready;
+    if (busy && st.queue.length >= 2) return { ok: false, msg: '排队已满（最多排 2 份）！' };
     for (const [id, need] of Object.entries(r.inputs)) {
       if (getBagCount(state, id, true) < need) return { ok: false, msg: `材料不足：${ITEMS[id]?.name || id} ×${need}` };
     }
@@ -574,12 +583,12 @@
       const res = consumeIngredient(state, id, need, true);
       if (res.usedGolden) anyGold = true;
     }
-    st.recipeId = r.id;
-    st.elapsed = 0;
-    st.duration = r.duration;
-    st.quality = anyGold ? 2 : 0; // Golden egg/milk makes STAR dishes!
-    st.ready = null;
-    return { ok: true, recipe: r, usedGolden: anyGold };
+    if (!busy) {
+      st.recipeId = r.id; st.elapsed = 0; st.duration = r.duration; st.quality = anyGold ? 2 : 0; st.ready = null;
+      return { ok: true, recipe: r, usedGolden: anyGold, queued: false };
+    }
+    st.queue.push({ recipeId: r.id, quality: anyGold ? 2 : 0 });
+    return { ok: true, recipe: r, usedGolden: anyGold, queued: true };
   }
 
   function collectStation(state, stationId) {
@@ -589,6 +598,12 @@
     addBagItem(state, itemId, quality || 0, count);
     state.stats.cooked += count;
     st.ready = null; st.recipeId = null; st.elapsed = 0; st.duration = 0; st.quality = 0;
+    // Auto-start next queued recipe!
+    if (st.queue && st.queue.length > 0) {
+      const next = st.queue.shift();
+      const r = RECIPES.find((x) => x.id === next.recipeId);
+      if (r) { st.recipeId = r.id; st.duration = r.duration; st.elapsed = 0; st.quality = next.quality || 0; }
+    }
     return { itemId, count, quality: quality || 0 };
   }
 
@@ -606,7 +621,9 @@
       if (res.usedGolden) usedGolden = true;
     }
     order.done = true;
-    const finalGold = usedGolden ? Math.round(order.gold * 1.5) : order.gold;
+    const isHotOrder = !!(order.items.bread || order.items.egg_toast || order.items.pudding);
+    const rainMult = state.weather === 'rain' && isHotOrder ? 1.2 : 1.0;
+    const finalGold = Math.round(order.gold * (usedGolden ? 1.5 : 1.0) * rainMult);
     state.gold += finalGold;
     state.ordersCompleted += 1;
     state.stats.ordersDone += 1;
@@ -742,11 +759,27 @@
   }
 
   function getWindmillSpeed(state) {
-    if (state.chaptersDone.finale) return 2.8;
-    if (state.chaptersDone.ch4) return 1.8;
-    if (state.chaptersDone.ch2) return 1.1;
-    if (state.chaptersDone.ch1) return 0.45;
+    const wp = state.windmillProject;
+    if (state.chaptersDone.finale || wp?.mountedPages?.length >= 7) return 2.8;
+    if (wp?.bladesFixed) return 0.9 + (wp.mountedPages?.length || 0) * 0.25;
+    if (wp?.vinesCleared || state.chaptersDone.ch1) return 0.35;
     return 0;
+  }
+
+  function storeToBox(state, id, quality, count = 1) {
+    if (!removeBagItem(state, id, quality, count)) return false;
+    const ex = state.storageBox.find((b) => b.id === id && b.quality === quality);
+    if (ex) ex.count += count; else state.storageBox.push({ id, quality, count });
+    return true;
+  }
+
+  function takeFromBox(state, id, quality, count = 1) {
+    const idx = state.storageBox.findIndex((b) => b.id === id && b.quality === quality);
+    if (idx === -1 || state.storageBox[idx].count < count) return false;
+    state.storageBox[idx].count -= count;
+    if (state.storageBox[idx].count <= 0) state.storageBox.splice(idx, 1);
+    addBagItem(state, id, quality, count);
+    return true;
   }
 
   function applySprinklers(state) {
@@ -796,6 +829,16 @@
     state.ordersClearBonusClaimed = false;
     state.marketHotItems = rollHotItems();
     state.creekSpots = generateCreekSpots();
+    state.coopTroughFilled = false;
+    state.barnTroughFilled = false;
+    for (const stSlot of (state.marketStall?.slots || [])) {
+      addBagItem(state, stSlot.id, stSlot.quality || 0, 1);
+    }
+    state.marketStall = { slots: [], soldToday: 0 };
+    state.hasUnreadMail = true;
+    for (const ds of Object.values(state.decorState || {})) {
+      ds.wateredToday = false; ds.hayPulledToday = false; ds.picnicSnack = false;
+    }
     state.todayLog = { harvested: [], cooked: [], chatted: [], fished: 0, lastHarvestedCrop: null, tilledCount: 0, wateredCount: 0, plantedCount: 0 };
 
     // Reset NPC daily chat/gift flags
@@ -961,7 +1004,7 @@
           fertDropped++;
         }
       }
-      a.fedToday = false; a.pettedToday = false; a.snackToday = false;
+      a.fedToday = false; a.pettedToday = false; a.snackToday = false; a.brushedToday = false;
       a.state = 'idle'; a.path = []; a.stateTimer = 0.8 + Math.random() * 2;
       if (a.kind === 'chicken') {
         a.x = (20.8 + Math.random() * 3.8) * TILE;
@@ -1017,12 +1060,20 @@
 
   function normalizeState(p) {
     if (!p || !p.tiles) return null;
-    p.version = 4;
+    p.version = 5;
     p.mood = typeof p.mood === 'number' ? p.mood : 75;
     p.career = p.career || 'designer';
     p.prologueDone = p.prologueDone !== undefined ? p.prologueDone : true;
     p.endingChoice = p.endingChoice || null;
     p.virtualJoystick = !!p.virtualJoystick;
+    p.windmillProject = p.windmillProject || { vinesCleared: !!p.chaptersDone?.ch1, bladesFixed: !!p.chaptersDone?.ch2, mountedPages: [...(p.windPages || [])] };
+    p.coopTroughFilled = !!p.coopTroughFilled;
+    p.barnTroughFilled = !!p.barnTroughFilled;
+    p.storageBox = p.storageBox || [];
+    p.decorState = p.decorState || {};
+    p.marketStall = p.marketStall || { slots: [], soldToday: 0 };
+    p.hasUnreadMail = p.hasUnreadMail !== undefined ? p.hasUnreadMail : false;
+    for (const st of Object.values(p.stations || {})) if (!st.queue) st.queue = [];
     p.buffs = p.buffs || { speed: 0, bond: 0, luck: 0 };
     p.eggBasket = p.eggBasket || [];
     p.calfNest = p.calfNest || { active: false, daysLeft: 0 };
@@ -1067,7 +1118,7 @@
   }
 
   function loadGame() {
-    for (const k of [SAVE_KEY, SAVE_BAK_KEY, LEGACY_V3_KEY]) {
+    for (const k of [SAVE_KEY, SAVE_BAK_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY]) {
       try {
         const raw = localStorage.getItem(k);
         if (!raw) continue;
@@ -1103,6 +1154,7 @@
     try {
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem(SAVE_BAK_KEY);
+      localStorage.removeItem(LEGACY_V4_KEY);
       localStorage.removeItem(LEGACY_V3_KEY);
     } catch { /* ignore */ }
   }
@@ -1115,6 +1167,7 @@
     addBadges, animalCap, spawnAnimal, adoptAnimal, rehomeAnimal,
     startRecipe, collectStation, canCompleteOrder, deliverOrder,
     grantWindPage, checkStoryProgress, getWindmillSpeed, applySprinklers,
+    storeToBox, takeFromBox,
     updateNpcSchedules, getNpcDialogue, composeDiaryEntry,
     performDayTick, saveGame, loadGame, exportSaveCode, importSaveCode, clearSave, hash2,
   };

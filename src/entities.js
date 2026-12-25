@@ -136,7 +136,26 @@
     return { x: tx + ox, y: ty + oy };
   }
 
+  function getDecorAt(state, tx, ty) {
+    return (state.decors || []).find((d) => d.x === tx && d.y === ty) || null;
+  }
+
+  function getDecorState(state, d) {
+    if (!state.decorState) state.decorState = {};
+    const k = `${d.x},${d.y}`;
+    if (!state.decorState[k]) state.decorState[k] = {};
+    return state.decorState[k];
+  }
+
   function getLandmarkAt(state, tx, ty) {
+    const mb = BUILDINGS.mailbox;
+    if (tx === mb.x && ty === mb.y) return { type: 'mailbox' };
+    const sb = BUILDINGS.storageBox;
+    if (tx === sb.x && ty === sb.y) return { type: 'storageBox' };
+    const ct = BUILDINGS.coopTrough;
+    if (tx === ct.x && ty === ct.y) return { type: 'coopTrough' };
+    const bt = BUILDINGS.barnTrough;
+    if (tx === bt.x && ty === bt.y) return { type: 'barnTrough' };
     const h = BUILDINGS.house;
     if (tx >= h.x + 1 && tx <= h.x + 4 && ty >= h.y + 3 && ty <= h.y + 4) return { type: 'house' };
     const ob = BUILDINGS.orderBoard;
@@ -195,42 +214,65 @@
 
     // Priority 1: Direct landmarks (so sleeping chicks near incubator NEVER steal Space/click!)
     const look = tx !== undefined ? { x: tx, y: ty } : getFacingTile(state);
+    const slot = getHotbarSlots(state)[state.selectedSlot];
     const lm = getLandmarkAt(state, look.x, look.y) || getLandmarkAt(state, Math.floor(state.player.x / TILE), Math.floor(state.player.y / TILE) - 1);
     if (lm) {
-      if (lm.type === 'house') return { label: '农舍 · 休息迎接明天', kind: 'house' };
-      if (lm.type === 'orders') return { label: '今日小食订单 · 即时交付', kind: 'orders' };
-      if (lm.type === 'windmill') return { label: `晴风大风车 (${state.windPages.length}/7 残页)`, kind: 'windmill' };
-      if (lm.type === 'bell') return { label: '摇牧场铜铃 · 召唤小鸡小牛！', kind: 'bell' };
-      if (lm.type === 'shop') return { label: '晴风小卖部', kind: 'shop' };
-      if (lm.type === 'market') return { label: '团长周末集市 · 1.4x 高价收购！', kind: 'market' };
-      if (lm.type === 'creek') return { label: lm.spot.isBottle ? '捞起小溪漂流瓶！' : '在小溪垂钓冒泡光鱼', kind: 'creek', spot: lm.spot };
+      if (lm.type === 'mailbox') {
+        return { label: state.hasUnreadMail ? '门前信箱 · 有新来信！' : '门前信箱 · 查看消息', shortBtn: '信箱', kind: 'mailbox' };
+      }
+      if (lm.type === 'storageBox') return { label: '耕作区木箱 · 储物整理', shortBtn: '木箱', kind: 'storageBox' };
+      if (lm.type === 'coopTrough') {
+        return state.coopTroughFilled
+          ? { label: '鸡舍食槽 · 今天已添满金黄干草', shortBtn: '已满', kind: 'trough_full' }
+          : { label: '鸡舍食槽 · 填入干草喂饱鸡群', shortBtn: '添草', kind: 'coopTrough' };
+      }
+      if (lm.type === 'barnTrough') {
+        return state.barnTroughFilled
+          ? { label: '牛棚食槽 · 今天已添满金黄干草', shortBtn: '已满', kind: 'trough_full' }
+          : { label: '牛棚食槽 · 填入干草喂饱牛群', shortBtn: '添草', kind: 'barnTrough' };
+      }
+      if (lm.type === 'house') return { label: '农舍 · 进屋休息/用餐/书桌', shortBtn: '进屋', kind: 'house' };
+      if (lm.type === 'orders') return { label: '今日小食订单 · 即时交付', shortBtn: '订单', kind: 'orders' };
+      if (lm.type === 'windmill') {
+        const wp = state.windmillProject || {};
+        if (!wp.vinesCleared && slot?.id === 'scythe') {
+          return { label: '用镰刀清理风车底座藤蔓', shortBtn: '清藤', kind: 'windmill_clear' };
+        }
+        return { label: `晴风大风车 · 修复进度 (${(wp.mountedPages || []).length}/7 盏)`, shortBtn: '风车', kind: 'windmill' };
+      }
+      if (lm.type === 'bell') return { label: '摇牧场铜铃 · 召唤小鸡小牛！', shortBtn: '摇铃', kind: 'bell' };
+      if (lm.type === 'shop') return { label: '晴风小卖部', shortBtn: '小卖部', kind: 'shop' };
+      if (lm.type === 'market') return { label: '团长周末集市 · 摆摊开张！', shortBtn: '集市', kind: 'market' };
+      if (lm.type === 'creek') return { label: lm.spot.isBottle ? '捞起小溪漂流瓶！' : '在小溪垂钓冒泡光鱼', shortBtn: lm.spot.isBottle ? '捞瓶' : '钓鱼', kind: 'creek', spot: lm.spot };
       if (lm.type === 'eggBasket') {
         const cnt = state.eggBasket.reduce((s, r) => s + r.count, 0);
-        return { label: cnt > 0 ? `清晨拾蛋篮 · 一键领取 ${cnt} 份产出` : '清晨拾蛋篮（空）', kind: 'eggBasket' };
+        return { label: cnt > 0 ? `清晨拾蛋篮 · 一键领取 ${cnt} 份产出` : '清晨拾蛋篮（空）', shortBtn: '拾蛋', kind: 'eggBasket' };
       }
       if (lm.type === 'incubator') {
-        if (state.incubator.active) return { label: `暖暖孵化窝 · 还有 ${state.incubator.daysLeft} 天破壳`, kind: 'incubator_info' };
-        return { label: '暖暖孵化窝 · 放1颗鸡蛋免费孵小鸡', kind: 'incubator_put' };
+        if (state.incubator.active) return { label: `暖暖孵化窝 · 还有 ${state.incubator.daysLeft} 天破壳`, shortBtn: '孵化', kind: 'incubator_info' };
+        return { label: '暖暖孵化窝 · 放1颗鸡蛋免费孵小鸡', shortBtn: '孵蛋', kind: 'incubator_put' };
       }
       if (lm.type === 'calfNest') {
-        if (!state.chaptersDone.ch2) return { label: '小牛暖草窝（第二章解锁）', kind: 'calfNest_locked' };
-        if (state.calfNest.active) return { label: `小牛暖草窝 · 还有 ${state.calfNest.daysLeft} 天诞生小牛犊`, kind: 'calfNest_info' };
-        return { label: '小牛暖草窝 · 放1块小饼干免费生小牛犊', kind: 'calfNest_put' };
+        if (!state.chaptersDone.ch2) return { label: '小牛暖草窝（第二章解锁）', shortBtn: '牛窝', kind: 'calfNest_locked' };
+        if (state.calfNest.active) return { label: `小牛暖草窝 · 还有 ${state.calfNest.daysLeft} 天诞生小牛犊`, shortBtn: '牛窝', kind: 'calfNest_info' };
+        return { label: '小牛暖草窝 · 放1块小饼干免费生小牛犊', shortBtn: '孕育', kind: 'calfNest_put' };
       }
       if (lm.type === 'station') {
         const st = state.stations[lm.stationId];
         const stDef = STATIONS[lm.stationId];
-        if (st.ready) return { label: `收获 ${ITEMS[st.ready.itemId].name}${FG.CONST.QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}`, kind: 'station_collect', stationId: lm.stationId };
-        if (st.recipeId) return { label: `${stDef.name}制作中… ${Math.ceil(st.duration - st.elapsed)}s`, kind: 'station_open', stationId: lm.stationId };
-        return { label: `打开 ${stDef.name}`, kind: 'station_open', stationId: lm.stationId };
+        if (st.ready) return { label: `收获 ${ITEMS[st.ready.itemId].name}${FG.CONST.QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}`, shortBtn: '收获', kind: 'station_collect', stationId: lm.stationId };
+        if (st.recipeId) {
+          const qn = st.queue?.length || 0;
+          return { label: `${stDef.name}制作中… ${Math.ceil(st.duration - st.elapsed)}s (排队${qn}/2)`, shortBtn: '工坊', kind: 'station_open', stationId: lm.stationId };
+        }
+        return { label: `打开 ${stDef.name}`, shortBtn: '工坊', kind: 'station_open', stationId: lm.stationId };
       }
     }
 
     // Priority 2: Sprinkler pickup/hover
     const spr = state.sprinklers.find((s) => s.x === look.x && s.y === look.y);
-    const slot = getHotbarSlots(state)[state.selectedSlot];
     if (spr && slot?.id === 'hoe') {
-      return { label: '收回竹筒洒水器到背包', kind: 'pickup_sprinkler', spr };
+      return { label: '收回竹筒洒水器到背包', shortBtn: '收回', kind: 'pickup_sprinkler', spr };
     }
 
     // Priority 3: NPCs, Ground items & Animals
@@ -252,10 +294,36 @@
         }
         if (slot?.kind === 'hay' && !a.fedToday) {
           return state.hay >= ANIMALS[a.kind].feedNeed
-            ? { label: `喂「${a.name}」吃干草`, kind: 'feed_hay', obj: a }
-            : { label: '干草用完啦！割野草或小卖部补货', kind: 'no_hay' };
+            ? { label: `喂「${a.name}」吃干草`, shortBtn: '喂草', kind: 'feed_hay', obj: a }
+            : { label: '干草用完啦！割野草或小卖部补货', shortBtn: '缺草', kind: 'no_hay' };
         }
-        return { label: a.pettedToday ? `陪「${a.name}」玩一会儿` : `摸摸「${a.name}」(${PERSONALITIES[a.personality]?.name})`, kind: 'pet', obj: a };
+        if (a.kind === 'cow' && a.pettedToday && !a.brushedToday) {
+          return { label: `给「${a.name}」刷毛 (+4亲密)`, shortBtn: '刷毛', kind: 'brush', obj: a };
+        }
+        return { label: a.pettedToday ? `陪「${a.name}」玩一会儿` : `摸摸「${a.name}」(${PERSONALITIES[a.personality]?.name})`, shortBtn: '摸摸', kind: 'pet', obj: a };
+      }
+    }
+
+    // Priority 3.5: Interactive Decorations!
+    const dec = getDecorAt(state, look.x, look.y);
+    if (dec) {
+      const ds = getDecorState(state, dec);
+      if (dec.id === 'bench') return { label: '原木小长椅 · 坐下歇脚 (+心情)', shortBtn: '歇脚', kind: 'decor_bench', decor: dec };
+      if (dec.id === 'lantern') return { label: ds.lanternCool ? '庭院灯 · 切回暖黄光' : '庭院灯 · 切换微风冷光', shortBtn: '切灯', kind: 'decor_lantern', decor: dec };
+      if (dec.id === 'picnic_mat') {
+        return ds.picnicSnack
+          ? { label: '野餐垫 · 点心香气飘散中', shortBtn: '野餐', kind: 'decor_info', msg: '小伙伴已经闻香靠近野餐垫啦！' }
+          : { label: '野餐垫 · 摆一份点心邀大家歇脚', shortBtn: '野餐', kind: 'decor_picnic', decor: dec };
+      }
+      if (dec.id === 'flower_bed' || dec.id === 'sakura_pot') {
+        return ds.wateredToday
+          ? { label: '今天已经浇过水啦，花瓣很精神', shortBtn: '花盆', kind: 'decor_info', msg: '花盆吸饱水啦，明天再来浇吧～' }
+          : { label: '给花坛浇水 (+心情 & 花瓣)', shortBtn: '浇花', kind: 'decor_flower', decor: dec };
+      }
+      if (dec.id === 'hay_bale') {
+        return ds.hayPulledToday
+          ? { label: '干草垛今天已经摸过一根啦', shortBtn: '草垛', kind: 'decor_info', msg: '明天还可以再从干草垛里摸出干草～' }
+          : { label: '从圆滚干草垛摸出一根干草 (+1)', shortBtn: '干草', kind: 'decor_hay', decor: dec };
       }
     }
 
@@ -289,17 +357,20 @@
     particles.floatText(state.player.x, state.player.y - 26, '叮铃铃～ 大家快来！', '#ffe680');
     const px = Math.floor(state.player.x / TILE);
     const py = Math.floor(state.player.y / TILE);
+    const isRain = state.weather === 'rain';
     for (const a of state.animals) {
       if (a.state !== 'sleep') {
         a.state = 'rush';
         a.stateTimer = 8.0;
         a.bounce = 0.9;
+        const gx = isRain ? (a.kind === 'chicken' ? 22 : 29) : px;
+        const gy = isRain ? (a.kind === 'chicken' ? 6 : 7) : py;
         // Real A* path around pasture fences & gates!
-        a.path = FG.world.findPath(state, Math.floor(a.x / TILE), Math.floor(a.y / TILE), px, py, true, true);
+        a.path = FG.world.findPath(state, Math.floor(a.x / TILE), Math.floor(a.y / TILE), gx, gy, true, true);
         particles.burst(a.x, a.y - 14, 'sparkle', 2);
       }
     }
-    ui?.toast?.('叮铃铃！小鸡和小牛正绕过牧场门朝你跑来～');
+    ui?.toast?.(isRain ? '叮铃铃！下雨啦，小鸡和小牛正跑回屋檐下躲雨～' : '叮铃铃！小鸡和小牛正绕过牧场门朝你跑来～');
   }
 
   function executeAction(state, particles, ui, optTx, optTy) {
@@ -308,7 +379,55 @@
     const p = state.player;
     p.actionTimer = 0.22; p.bounce = 0.55;
 
-    if (act.kind === 'house') { ui.confirmSleep(); return true; }
+    if (act.kind === 'house') { ui.openIndoor(); return true; }
+    if (act.kind === 'mailbox') { state.hasUnreadMail = false; ui.openPhone(); return true; }
+    if (act.kind === 'storageBox') { ui.openStorage(); return true; }
+    if (act.kind === 'trough_full') { ui.toast('食槽里还是满满的金黄干草，小伙伴都吃饱啦！'); return true; }
+    if (act.kind === 'decor_info') { ui.toast(act.msg); return true; }
+    if (act.kind === 'coopTrough' || act.kind === 'barnTrough') {
+      const animalKind = act.kind === 'coopTrough' ? 'chicken' : 'cow';
+      const list = state.animals.filter((a) => a.kind === animalKind);
+      const unfed = list.filter((a) => !a.fedToday);
+      const needEach = ANIMALS[animalKind].feedNeed;
+      const totalNeed = Math.max(needEach, unfed.length * needEach);
+      if (state.hay < needEach) {
+        FG.audio.error();
+        ui.toast('干草不够啦！用镰刀割野草或去小卖部补货吧～');
+        return false;
+      }
+      const spent = Math.min(state.hay, totalNeed);
+      state.hay -= spent;
+      if (animalKind === 'chicken') state.coopTroughFilled = true;
+      else state.barnTroughFilled = true;
+      let fedCnt = 0;
+      let remain = spent;
+      for (const a of unfed) {
+        if (remain >= needEach) {
+          remain -= needEach; a.fedToday = true; a.mood = Math.min(100, a.mood + 18); a.bounce = 1;
+          particles.burst(a.x, a.y - 10, 'heart', 1); fedCnt++;
+        }
+      }
+      state.mood = Math.min(100, (state.mood || 70) + 8);
+      FG.audio.plant();
+      const b = BUILDINGS[act.kind];
+      particles.burst((b.x + 0.5) * TILE, (b.y + 0.5) * TILE, 'grass', 10);
+      particles.floatText((b.x + 0.5) * TILE, b.y * TILE, `添满干草！喂饱 ${fedCnt} 只`, '#d9ff9e');
+      ui.toast(`已填入 ${spent} 份干草！${animalKind === 'chicken' ? '鸡群' : '牛群'}吃得暖洋洋～`);
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'windmill_clear') {
+      state.windmillProject = state.windmillProject || { vinesCleared: false, bladesFixed: false, mountedPages: [] };
+      state.windmillProject.vinesCleared = true;
+      state.mood = Math.min(100, (state.mood || 70) + 10);
+      FG.audio.scythe();
+      particles.burst((BUILDINGS.windmill.x + 2) * TILE, (BUILDINGS.windmill.y + 2) * TILE, 'grass', 14);
+      particles.floatText((BUILDINGS.windmill.x + 2) * TILE, BUILDINGS.windmill.y * TILE, '藤蔓清干净啦！', '#d9ff9e');
+      ui.toast('清理了风车底座的藤蔓！再点风车查看修复进度吧～');
+      ui.openWindmill();
+      ui.refreshHud();
+      return true;
+    }
     if (act.kind === 'orders') {
       if (state.day === 1 && !state.chaptersDone.ch1) {
         ui.toast('明天清晨「今日订单」正式开放！今天先收菜、做顿热饭、找铃兰和团长聊聊天吧～');
@@ -325,33 +444,87 @@
     }
     if (act.kind === 'npc') { ui.openNpcChat(act.npcId); return true; }
     if (act.kind === 'market') { ui.openMarket(); return true; }
-    if (act.kind === 'windmill') { ui.openJournal('pages'); return true; }
+    if (act.kind === 'windmill') { ui.openWindmill(); return true; }
     if (act.kind === 'bell') { ringBell(state, particles, ui); return true; }
     if (act.kind === 'no_hay') { FG.audio.error(); ui.toast('干草用完啦！用镰刀割野草或去小卖部补货吧～'); return false; }
 
+    if (act.kind === 'decor_bench') {
+      state.mood = Math.min(100, (state.mood || 70) + 10);
+      FG.audio.birds();
+      particles.burst((act.decor.x + 0.5) * TILE, act.decor.y * TILE, 'petal', 6);
+      particles.floatText((act.decor.x + 0.5) * TILE, (act.decor.y - 0.3) * TILE, '歇了会儿 · 心情+10', '#ffe999');
+      ui.toast('坐在长椅上吹了会儿晴风，肩膀都松下来了～');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'decor_lantern') {
+      const ds = getDecorState(state, act.decor);
+      ds.lanternCool = !ds.lanternCool;
+      FG.audio.click();
+      particles.burst((act.decor.x + 0.5) * TILE, act.decor.y * TILE, 'sparkle', 5);
+      ui.toast(ds.lanternCool ? '庭院灯已切换为「微风冷光」' : '庭院灯已切回「暖黄灯光」');
+      return true;
+    }
+    if (act.kind === 'decor_flower') {
+      const ds = getDecorState(state, act.decor);
+      ds.wateredToday = true;
+      state.mood = Math.min(100, (state.mood || 70) + 6);
+      FG.audio.water();
+      particles.burst((act.decor.x + 0.5) * TILE, act.decor.y * TILE, 'petal', 10);
+      particles.floatText((act.decor.x + 0.5) * TILE, (act.decor.y - 0.4) * TILE, '花瓣飞舞 · 心情+6', '#ffc2d9');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'decor_hay') {
+      const ds = getDecorState(state, act.decor);
+      ds.hayPulledToday = true;
+      state.hay += 1;
+      FG.audio.scythe();
+      particles.burst((act.decor.x + 0.5) * TILE, act.decor.y * TILE, 'grass', 6);
+      particles.floatText((act.decor.x + 0.5) * TILE, (act.decor.y - 0.4) * TILE, '干草 +1', '#e8ff9c');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'decor_picnic') {
+      const snack = state.bag.find((r) => ITEMS[r.id]?.category === 'dish' || r.id === 'happy_cookie');
+      const ds = getDecorState(state, act.decor);
+      if (snack) FG.world.removeBagItem(state, snack.id, snack.quality, 1);
+      ds.picnicSnack = true;
+      state.mood = Math.min(100, (state.mood || 70) + 14);
+      FG.audio.heart();
+      particles.burst((act.decor.x + 0.5) * TILE, act.decor.y * TILE, 'heart', 4);
+      particles.floatText((act.decor.x + 0.5) * TILE, (act.decor.y - 0.4) * TILE, '草坪茶点 · 心情+14', '#ffb8ca');
+      const px = act.decor.x; const py = act.decor.y;
+      for (const a of state.animals) {
+        if (Math.hypot(a.x - (px + 0.5) * TILE, a.y - (py + 0.5) * TILE) < 110) {
+          a.mood = Math.min(100, a.mood + 12); a.friendship = Math.min(100, a.friendship + 5);
+          a.state = 'rush'; a.stateTimer = 4; a.path = FG.world.findPath(state, Math.floor(a.x / TILE), Math.floor(a.y / TILE), px, py, true, true);
+        }
+      }
+      ui.toast(snack ? `摆上了「${ITEMS[snack.id].name}」，附近的小伙伴都蹭过来啦！` : '铺好野餐垫晒太阳，心情变得轻飘飘～');
+      ui.refreshHud();
+      return true;
+    }
+
     if (act.kind === 'creek') {
       const sp = act.spot;
-      sp.caught = true;
-      state.stats.fished += 1;
-      if (state.todayLog) state.todayLog.fished += 1;
-      state.mood = Math.min(100, (state.mood || 70) + 6);
-      FG.audio.splash();
-      particles.burst((sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE, 'water', 10);
       if (sp.isBottle && state.bottlesRead.length < BOTTLES.length) {
+        sp.caught = true;
+        state.stats.fished += 1;
+        if (state.todayLog) state.todayLog.fished += 1;
+        state.mood = Math.min(100, (state.mood || 70) + 6);
+        FG.audio.splash();
+        particles.burst((sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE, 'water', 10);
         const nextB = BOTTLES[state.bottlesRead.length];
         state.bottlesRead.push(nextB.id);
         particles.floatText((sp.x + 0.5) * TILE, sp.y * TILE, '捞到漂流瓶信！', '#b8f2ff');
         ui.showDialogue([{ speaker: 'suzuran', text: `【漂流瓶 · ${nextB.title}】${nextB.text}` }], '小溪漂流瓶');
-      } else {
-        const got = Math.random() < 0.42 ? 'shell' : 'fish';
-        const cnt = state.buffs.luck > 0 && Math.random() < 0.35 ? 2 : 1;
-        FG.world.addBagItem(state, got, 0, cnt);
-        particles.floatText((sp.x + 0.5) * TILE, sp.y * TILE, `${ITEMS[got].name} ×${cnt}`, '#ffe999');
-        ui.toast(`🎣 在小溪钓到了「${ITEMS[got].name}」×${cnt}！`);
+        FG.world.checkStoryProgress(state, ui);
+        ui.checkPendingStory();
+        ui.refreshHud();
+        return true;
       }
-      FG.world.checkStoryProgress(state, ui);
-      ui.checkPendingStory();
-      ui.refreshHud();
+      ui.startFishingQte(sp);
       return true;
     }
 
@@ -489,6 +662,19 @@
       if (a.kind === 'chicken') FG.audio.chicken(); else FG.audio.cow();
       particles.burst(a.x, a.y - 8, 'grass', 7);
       particles.floatText(a.x, a.y - 24, '吃饱饱！', '#d9ff9e');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'brush') {
+      const a = act.obj;
+      a.brushedToday = true;
+      a.friendship = Math.min(100, a.friendship + 4);
+      a.mood = Math.min(100, a.mood + 10);
+      a.bounce = 1; a.state = 'happy'; a.stateTimer = 1.4;
+      state.mood = Math.min(100, (state.mood || 70) + 6);
+      FG.audio.heart();
+      particles.burst(a.x, a.y - 12, 'sparkle', 9);
+      particles.floatText(a.x, a.y - 26, '刷毛好舒服！亲密+4', '#fff29c');
       ui.refreshHud();
       return true;
     }

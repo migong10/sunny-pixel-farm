@@ -332,6 +332,50 @@
         <button type="button" class="wood-btn primary-btn" data-close-dialog="modal-summary" autofocus>迎接新一天</button>
       </div>
     </dialog>
+
+    <!-- V5 Modal: Windmill Staged Restoration Project -->
+    <dialog id="modal-windmill" class="game-dialog" closedby="any" aria-labelledby="windmill-title">
+      <div class="dialog-header">
+        <h2 id="windmill-title">晴风大风车 · 修复工程</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-windmill" aria-label="关闭风车">×</button>
+      </div>
+      <div class="dialog-body" id="windmill-body"></div>
+    </dialog>
+
+    <!-- V5 Modal: Garden Storage Box -->
+    <dialog id="modal-storage" class="game-dialog" closedby="any" aria-labelledby="storage-title">
+      <div class="dialog-header">
+        <h2 id="storage-title">耕作区木箱 · 储物整理</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-storage" aria-label="关闭木箱">×</button>
+      </div>
+      <div class="dialog-body" id="storage-body"></div>
+    </dialog>
+
+    <!-- V5 Modal: Mini Farmhouse Interior -->
+    <dialog id="modal-indoor" class="game-dialog" closedby="any" aria-labelledby="indoor-title">
+      <div class="dialog-header">
+        <h2 id="indoor-title">奶奶留下的老屋室内</h2>
+        <button type="button" class="close-btn" data-close-dialog="modal-indoor" aria-label="走出农舍">×</button>
+      </div>
+      <div class="dialog-body" id="indoor-body"></div>
+    </dialog>
+
+    <!-- V5 Modal: Creek Fishing Bite QTE -->
+    <dialog id="modal-fish-qte" class="game-dialog compact-dialog" closedby="closerequest" aria-labelledby="fish-qte-title">
+      <div class="dialog-header">
+        <h2 id="fish-qte-title">小溪木桥垂钓</h2>
+        <button type="button" class="close-btn" id="btn-fish-cancel" aria-label="收起鱼竿">×</button>
+      </div>
+      <div class="dialog-body fish-qte-body">
+        <div class="fish-pond" id="fish-pond">
+          <div class="fish-water-line"></div>
+          <div class="fish-bobber" id="fish-bobber"></div>
+          <div class="fish-alert" id="fish-alert" hidden>！</div>
+        </div>
+        <div id="fish-qte-status" class="fish-qte-status">浮标轻轻晃动，等「！」出现时收竿～</div>
+        <button type="button" class="wood-btn primary-btn fish-reel-btn" id="btn-fish-reel">静静等鱼咬钩…</button>
+      </div>
+    </dialog>
   </div>
 
   <script src="src/constants.js"></script>

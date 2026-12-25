@@ -4,7 +4,7 @@
     CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PROLOGUE_BEATS, ENDING_CHOICES,
     CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES, ANIMALS,
     FARM_LEVELS, QUALITY_MULT, QUALITY_LABEL, SEASONS, WEATHERS,
-    SHOP_SUPPLIES, SHOP_DECORS,
+    SHOP_SUPPLIES, SHOP_DECORS, ITEM_SOURCES, BUILDINGS, TILE,
   } = FG.CONST;
 
   class GameUI {
@@ -87,6 +87,13 @@
       this.$('btn-npc-gift-toggle').addEventListener('click', () => {
         FG.audio.click();
         this.renderNpcGiftBar(this.activeNpcId);
+      });
+
+      // V5 Fishing QTE controls
+      this.$('btn-fish-reel').addEventListener('click', () => this.onFishReel());
+      this.$('btn-fish-cancel').addEventListener('click', () => this.cancelFishingQte());
+      this.$('modal-fish-qte').addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.onFishReel(); }
       });
 
       document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
@@ -288,7 +295,7 @@
 
       this.$('orders-dot').hidden = s.day === 1 || !s.orders.some((o) => FG.world.canCompleteOrder(s, o));
       this.$('craft-dot').hidden = !Object.values(s.stations).some((st) => !!st.ready);
-      this.$('phone-dot').hidden = !(s.phoneMessages?.some((m) => m.day === s.day));
+      this.$('phone-dot').hidden = !(s.hasUnreadMail || s.phoneMessages?.some((m) => m.day === s.day));
 
       // Day 1 Onboarding Suggestion Card
       const ob = this.$('onboarding-card');
@@ -445,6 +452,7 @@
     // ---- MORNING PHONE MESSAGES ----
     openPhone() {
       const s = this.app.state;
+      s.hasUnreadMail = false;
       const msgs = s.phoneMessages || [];
       this.$('phone-body').innerHTML = msgs.map((m) => `
         <div class="msg-item ${m.tag}">
@@ -454,8 +462,251 @@
           <div>${m.text}</div>
         </div>
       `).join('');
+      this.refreshHud();
       const d = this.$('modal-phone');
       if (!d.open) d.showModal();
+    }
+
+    // ---- V5 WINDMILL STAGED RESTORATION PROJECT ----
+    openWindmill() {
+      const s = this.app.state;
+      if (!s.windmillProject) s.windmillProject = { vinesCleared: false, bladesFixed: false, mountedPages: [] };
+      const wp = s.windmillProject;
+      const hayHave = s.hay || 0;
+      const shellHave = FG.world.getBagCount(s, 'shell', true);
+      const canFixBlades = wp.vinesCleared && !wp.bladesFixed && hayHave >= 4 && s.gold >= 80 && shellHave >= 1;
+      const unmounted = s.windPages.filter((pid) => !wp.mountedPages.includes(pid));
+      const allLit = wp.bladesFixed && wp.mountedPages.length >= 7;
+
+      const lanternsHtml = WIND_PAGES.map((p, idx) => {
+        const lit = wp.mountedPages.includes(p.id) || s.chaptersDone.finale;
+        return `<div class="wm-lantern ${lit ? 'lit' : ''}" title="${p.title}">${lit ? '★' : idx + 1}</div>`;
+      }).join('');
+
+      let html = `
+        <div class="wm-lantern-row">${lanternsHtml}</div>
+        <div class="summary-line"><span>风车状态</span><strong>${s.chaptersDone.finale ? '欢快转动中！' : wp.bladesFixed ? '扇叶已修好，等待点亮 7 盏风灯' : wp.vinesCleared ? '藤蔓已清，等待修缮扇叶' : '被藤蔓缠住静止中'}</strong></div>
+        <div class="wm-step ${wp.vinesCleared ? 'done' : ''}">
+          <div><strong>第一步：清理底座藤蔓</strong><div class="item-desc">${wp.vinesCleared ? '已完成！风车可以轻轻晃动了。' : '手动清理缠在风车底座的老藤蔓（也可以持镰刀直接点风车）。'}</div></div>
+          ${wp.vinesCleared ? '<span class="badge green">已完成</span>' : '<button type="button" class="wood-btn small-btn primary-btn" id="btn-wm-vines">清理藤蔓</button>'}
+        </div>
+        <div class="wm-step ${wp.bladesFixed ? 'done' : ''}">
+          <div><strong>第二步：修缮破损扇叶</strong><div class="item-desc">需 <span class="badge ${hayHave >= 4 ? 'green' : ''}">干草 ${hayHave}/4</span> <span class="badge ${s.gold >= 80 ? 'green' : ''}">金币 ${s.gold}/80G</span> <span class="badge ${shellHave >= 1 ? 'green' : ''}">彩虹河贝 ${shellHave}/1</span></div></div>
+          ${wp.bladesFixed ? '<span class="badge green">已修好</span>' : `<button type="button" class="wood-btn small-btn ${canFixBlades ? 'primary-btn' : 'unaffordable'}" id="btn-wm-fix" ${canFixBlades ? '' : 'disabled'}>敲击修缮</button>`}
+        </div>
+        <div class="wm-step ${wp.mountedPages.length >= 7 ? 'done' : ''}">
+          <div><strong>第三步：嵌回 7 张《风物谱》残页</strong><div class="item-desc">已镶嵌 <strong>${wp.mountedPages.length}/7</strong> 张，已找到未镶嵌 <strong>${unmounted.length}</strong> 张。</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+            ${unmounted.length > 0 ? `<button type="button" class="wood-btn small-btn primary-btn" id="btn-wm-mount">嵌回残页 (${unmounted.length})</button>` : '<button type="button" class="wood-btn small-btn" id="btn-wm-codex">查看进度</button>'}
+          </div>
+        </div>
+        ${allLit && !s.chaptersDone.finale ? `<div class="summary-total"><span>🌟 7 盏风灯全亮！可以重启风车了</span><button type="button" class="wood-btn small-btn primary-btn" id="btn-wm-restart">推动开关！</button></div>` : ''}
+      `;
+      this.$('windmill-body').innerHTML = html;
+
+      this.$('btn-wm-vines')?.addEventListener('click', () => {
+        wp.vinesCleared = true; s.mood = Math.min(100, (s.mood || 70) + 10);
+        FG.audio.scythe();
+        this.app.particles.burst((BUILDINGS.windmill.x + 2) * TILE, (BUILDINGS.windmill.y + 2) * TILE, 'grass', 14);
+        this.toast('藤蔓清干净啦！风车叶子开始轻轻晃动～');
+        this.openWindmill(); this.refreshHud();
+      });
+      this.$('btn-wm-fix')?.addEventListener('click', () => {
+        if (s.hay < 4 || s.gold < 80 || FG.world.getBagCount(s, 'shell', true) < 1) return;
+        s.hay -= 4; s.gold -= 80; FG.world.consumeIngredient(s, 'shell', 1, true);
+        wp.bladesFixed = true; s.mood = Math.min(100, (s.mood || 70) + 15);
+        FG.audio.goal();
+        this.app.particles.burst((BUILDINGS.windmill.x + 2) * TILE, (BUILDINGS.windmill.y + 1.5) * TILE, 'sparkle', 14);
+        this.toast('咔嗒！风车扇叶修好了，慢慢试转了起来！');
+        this.openWindmill(); this.refreshHud();
+      });
+      this.$('btn-wm-mount')?.addEventListener('click', () => {
+        for (const pid of unmounted) if (!wp.mountedPages.includes(pid)) wp.mountedPages.push(pid);
+        FG.audio.magic();
+        this.app.particles.burst((BUILDINGS.windmill.x + 2) * TILE, (BUILDINGS.windmill.y + 2) * TILE, 'gold', 12);
+        this.toast(`嵌回了 ${unmounted.length} 张《风物谱》，风灯逐一点亮！`);
+        this.openWindmill(); this.refreshHud();
+      });
+      this.$('btn-wm-codex')?.addEventListener('click', () => {
+        this.$('modal-windmill').close();
+        this.openJournal('pages');
+      });
+      this.$('btn-wm-restart')?.addEventListener('click', () => {
+        this.$('modal-windmill').close();
+        FG.world.checkStoryProgress(s, this);
+        if (!s.chaptersDone.finale) {
+          s.chaptersDone.finale = true;
+          this.showDialogue(CHAPTERS.finale.lines, CHAPTERS.finale.title, CHAPTERS.finale.perk, true);
+        } else {
+          this.checkPendingStory();
+        }
+      });
+
+      const d = this.$('modal-windmill'); if (!d.open) d.showModal();
+    }
+
+    // ---- V5 GARDEN STORAGE BOX ----
+    openStorage() {
+      const s = this.app.state;
+      const bagHtml = s.bag.length === 0
+        ? `<div class="empty-note" style="padding:12px;">背包空空的</div>`
+        : s.bag.map((r) => `
+          <div class="item-card" style="padding:7px 9px;">
+            <div class="item-icon-box" style="width:34px;height:34px;">${this.iconImg(r.id)}</div>
+            <div class="item-meta">
+              <div class="item-title" style="font-size:12.5px;">${ITEMS[r.id]?.name || r.id}${QUALITY_LABEL[r.quality || 0]} ×${r.count}</div>
+            </div>
+            <button type="button" class="wood-btn small-btn" data-st-put="${r.id}|${r.quality}" style="padding:3px 7px;font-size:11px;">存1</button>
+          </div>
+        `).join('');
+      const boxHtml = (!s.storageBox || s.storageBox.length === 0)
+        ? `<div class="empty-note" style="padding:12px;">木箱里还没有东西哦</div>`
+        : s.storageBox.map((r) => `
+          <div class="item-card" style="padding:7px 9px;">
+            <div class="item-icon-box" style="width:34px;height:34px;">${this.iconImg(r.id)}</div>
+            <div class="item-meta">
+              <div class="item-title" style="font-size:12.5px;">${ITEMS[r.id]?.name || r.id}${QUALITY_LABEL[r.quality || 0]} ×${r.count}</div>
+            </div>
+            <button type="button" class="wood-btn small-btn primary-btn" data-st-take="${r.id}|${r.quality}" style="padding:3px 7px;font-size:11px;">取1</button>
+          </div>
+        `).join('');
+      this.$('storage-body').innerHTML = `
+        <div class="storage-cols">
+          <div class="storage-col"><h3>我的背包</h3>${bagHtml}</div>
+          <div class="storage-col"><h3>耕作区木箱</h3>${boxHtml}</div>
+        </div>
+      `;
+      this.$('storage-body').querySelectorAll('[data-st-put]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [id, qs] = btn.getAttribute('data-st-put').split('|');
+          if (FG.world.storeToBox(s, id, Number(qs), 1)) { FG.audio.click(); this.openStorage(); this.refreshHud(); }
+        });
+      });
+      this.$('storage-body').querySelectorAll('[data-st-take]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [id, qs] = btn.getAttribute('data-st-take').split('|');
+          if (FG.world.takeFromBox(s, id, Number(qs), 1)) { FG.audio.click(); this.openStorage(); this.refreshHud(); }
+        });
+      });
+      const d = this.$('modal-storage'); if (!d.open) d.showModal();
+    }
+
+    // ---- V5 MINI FARMHOUSE INTERIOR ----
+    openIndoor() {
+      const s = this.app.state;
+      const mountedCnt = (s.windmillProject?.mountedPages || []).length;
+      const dishes = s.bag.filter((r) => ITEMS[r.id]?.buff);
+      this.$('indoor-body').innerHTML = `
+        <div class="indoor-scene">
+          <button type="button" class="indoor-hotspot" id="hs-bed">
+            <span class="hs-emoji">🛏️</span>
+            <strong>温暖小床</strong>
+            <span>睡个整觉，迎接明天</span>
+          </button>
+          <button type="button" class="indoor-hotspot" id="hs-table">
+            <span class="hs-emoji">🍽️</span>
+            <strong>木餐桌</strong>
+            <span>${dishes.length > 0 ? `有 ${dishes.length} 样热料理可品尝` : '去背包查看或工坊做顿饭'}</span>
+          </button>
+          <button type="button" class="indoor-hotspot" id="hs-desk">
+            <span class="hs-emoji">📖</span>
+            <strong>风物书桌</strong>
+            <span>残页 ${s.windPages.length}/7 · 漂流信 ${s.bottlesRead.length}/5</span>
+          </button>
+          <button type="button" class="indoor-hotspot" id="hs-wall">
+            <span class="hs-emoji">🏮</span>
+            <strong>装裱纪念墙</strong>
+            <span>风车已点亮 ${mountedCnt}/7 盏灯</span>
+          </button>
+        </div>
+        <div class="summary-line" style="font-size:12px;gap:8px;flex-wrap:wrap;"><span style="white-space:nowrap;">当前心情：<strong>${Math.round(s.mood ?? 72)}</strong></span><span>屋檐外风声轻轻，点 × 出门</span></div>
+      `;
+      this.$('hs-bed').addEventListener('click', () => { this.$('modal-indoor').close(); this.confirmSleep(); });
+      this.$('hs-table').addEventListener('click', () => {
+        if (dishes.length === 0) { this.$('modal-indoor').close(); this.openCraft('skillet'); return this.toast('餐桌还空着，先去暖心小炉做顿热饭吧～'); }
+        const r = dishes[0];
+        if (!FG.world.removeBagItem(s, r.id, r.quality, 1)) return;
+        const b = ITEMS[r.id].buff;
+        s.buffs[b.kind] = Math.max(s.buffs[b.kind] || 0, Math.round(b.dur * ((r.quality || 0) === 2 ? 1.5 : 1) * (s.chaptersDone.ch3 ? 1.5 : 1)));
+        s.mood = Math.min(100, (s.mood || 70) + 14);
+        FG.audio.magic();
+        this.toast(`在餐桌慢慢吃掉了「${ITEMS[r.id].name}」，心情 +14 · 获得「${b.name}」！`);
+        this.openIndoor(); this.refreshHud();
+      });
+      this.$('hs-desk').addEventListener('click', () => { this.$('modal-indoor').close(); this.openJournal('bottles'); });
+      this.$('hs-wall').addEventListener('click', () => { this.$('modal-indoor').close(); this.openWindmill(); });
+      const d = this.$('modal-indoor'); if (!d.open) d.showModal();
+    }
+
+    // ---- V5 CREEK FISHING BITE QTE ----
+    startFishingQte(spot) {
+      if (this._fishTimer) clearTimeout(this._fishTimer);
+      if (this._fishMissTimer) clearTimeout(this._fishMissTimer);
+      this._fishSpot = spot;
+      this._fishBiting = false;
+      this.$('fish-bobber').classList.remove('bite');
+      this.$('fish-alert').hidden = true;
+      this.$('fish-qte-status').textContent = '浮标轻轻晃动，等「！」出现时点击收竿～';
+      this.$('btn-fish-reel').textContent = '静静等鱼咬钩…';
+      FG.audio.splash();
+      const d = this.$('modal-fish-qte'); if (!d.open) d.showModal();
+      const waitMs = 1000 + Math.random() * 1100;
+      this._fishTimer = setTimeout(() => {
+        this._fishBiting = true;
+        this.$('fish-bobber').classList.add('bite');
+        this.$('fish-alert').hidden = false;
+        this.$('fish-qte-status').textContent = '咬钩啦！快点击「收竿！」（或按空格）';
+        this.$('btn-fish-reel').textContent = '收竿！！';
+        FG.audio.egg();
+        const windowMs = (this.app.state.mood || 70) >= 80 ? 2500 : 2100;
+        this._fishMissTimer = setTimeout(() => {
+          this._fishBiting = false;
+          this.$('fish-bobber').classList.remove('bite');
+          this.$('fish-alert').hidden = true;
+          this.$('fish-qte-status').textContent = '小鱼轻轻溜走啦，再抛一次试试吧～';
+          this.$('btn-fish-reel').textContent = '再试一次';
+        }, windowMs);
+      }, waitMs);
+    }
+
+    onFishReel() {
+      const sp = this._fishSpot;
+      if (!sp) return this.cancelFishingQte();
+      if (this.$('btn-fish-reel').textContent === '再试一次') {
+        return this.startFishingQte(sp);
+      }
+      if (!this._fishBiting) {
+        if (this._fishTimer) clearTimeout(this._fishTimer);
+        this.$('fish-qte-status').textContent = '拉早了一点点！等「！」冒出来再拉～';
+        this.$('btn-fish-reel').textContent = '再试一次';
+        return;
+      }
+      if (this._fishMissTimer) clearTimeout(this._fishMissTimer);
+      this._fishBiting = false;
+      this.$('modal-fish-qte').close();
+      const s = this.app.state;
+      sp.caught = true;
+      s.stats.fished += 1;
+      if (s.todayLog) s.todayLog.fished += 1;
+      s.mood = Math.min(100, (s.mood || 70) + 6);
+      const got = Math.random() < 0.42 ? 'shell' : 'fish';
+      const cnt = s.buffs.luck > 0 && Math.random() < 0.35 ? 2 : 1;
+      FG.world.addBagItem(s, got, 0, cnt);
+      FG.audio.harvest();
+      this.app.particles.burst((sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE, 'water', 12);
+      this.app.particles.floatText((sp.x + 0.5) * TILE, sp.y * TILE, `${ITEMS[got].name} ×${cnt}`, '#ffe999');
+      this.toast(`🎣 好手感！钓到了「${ITEMS[got].name}」×${cnt}！`);
+      FG.world.checkStoryProgress(s, this);
+      this.checkPendingStory();
+      this.refreshHud();
+    }
+
+    cancelFishingQte() {
+      if (this._fishTimer) clearTimeout(this._fishTimer);
+      if (this._fishMissTimer) clearTimeout(this._fishMissTimer);
+      this._fishBiting = false;
+      this._fishSpot = null;
+      this.$('modal-fish-qte').close();
     }
 
     // ---- WINTER FINALE 3 ACTIVE CHOICES ----
@@ -602,6 +853,8 @@
         </div>`;
         html += s.orders.map((ord) => {
           const can = FG.world.canCompleteOrder(s, ord);
+          const isHot = s.weather === 'rain' && !!(ord.items.bread || ord.items.egg_toast || ord.items.pudding);
+          const showGold = isHot ? Math.round(ord.gold * 1.2) : ord.gold;
           const reqHtml = Object.entries(ord.items).map(([id, need]) => {
             const have = FG.world.getBagCount(s, id, true);
             return `<span class="badge ${have >= need ? 'green' : ''}">${ITEMS[id].name} ${have}/${need}</span>`;
@@ -609,7 +862,7 @@
           return `<div class="item-card ${ord.done ? 'done' : ''}">
             <div class="item-icon-box">${this.iconImg(ord.done ? 'badge' : Object.keys(ord.items)[0])}</div>
             <div class="item-meta">
-              <div class="item-title">${ord.customer} <span class="badge">${ord.gold}G</span><span class="badge pink">徽章+${ord.badges}</span></div>
+              <div class="item-title">${ord.customer} <span class="badge">${showGold}G</span>${isHot ? '<span class="badge rain-bonus-badge">雨天热食+20%</span>' : ''}<span class="badge pink">徽章+${ord.badges}</span></div>
               <div class="item-desc">需求：${reqHtml}</div>
             </div>
             <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-deliver="${ord.uid}" ${ord.done || !can ? 'disabled' : ''}>${ord.done ? '已完成' : '交付'}</button>
@@ -629,7 +882,8 @@
             const res = FG.world.deliverOrder(s, btn.getAttribute('data-deliver'), this);
             if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
             FG.audio.orderDone();
-            this.toast(`完成委托！+${res.finalGold}G${res.usedGolden ? '（金星×1.5!）' : ''}`);
+            const isRainHot = s.weather === 'rain' && res.order && (res.order.items.bread || res.order.items.egg_toast || res.order.items.pudding);
+            this.toast(`完成委托！+${res.finalGold}G${res.usedGolden ? '（金星×1.5!）' : ''}${isRainHot ? '（雨天热食+20%!）' : ''}`);
             this.renderOrders(); this.refreshHud();
             setTimeout(() => this.checkPendingStory(), 150);
           });
@@ -641,13 +895,19 @@
           const unit = Math.round(item.sellPrice * QUALITY_MULT[row.quality || 0]);
           return `<div class="item-card"><div class="item-icon-box">${this.iconImg(row.id)}</div>
             <div class="item-meta"><div class="item-title">${item.name}${QUALITY_LABEL[row.quality || 0]} <span class="badge green">×${row.count}</span></div><div class="item-desc">单价 ${unit}G</div></div>
-            <button type="button" class="wood-btn small-btn primary-btn" data-sell="${row.id}|${row.quality}">卖1</button></div>`;
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <button type="button" class="wood-btn small-btn primary-btn" data-sell="${row.id}|${row.quality}|1">卖1</button>
+              ${row.count > 1 ? `<button type="button" class="wood-btn small-btn" data-sell="${row.id}|${row.quality}|${row.count}" style="font-size:11px;padding:3px 7px;">全卖</button>` : ''}
+            </div></div>`;
         }).join('')}</div>`;
         body.querySelectorAll('[data-sell]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const [id, qs] = btn.getAttribute('data-sell').split('|'); const q = Number(qs);
-            if (!FG.world.removeBagItem(s, id, q, 1)) return;
-            s.gold += Math.round(ITEMS[id].sellPrice * QUALITY_MULT[q]); FG.audio.coin(); this.renderOrders(); this.refreshHud();
+            const [id, qs, cs] = btn.getAttribute('data-sell').split('|'); const q = Number(qs); const cnt = Number(cs);
+            if (!FG.world.removeBagItem(s, id, q, cnt)) return;
+            const gain = Math.round(ITEMS[id].sellPrice * QUALITY_MULT[q]) * cnt;
+            s.gold += gain; FG.audio.coin();
+            if (cnt > 1) this.toast(`批量卖出 ${ITEMS[id].name} ×${cnt}，入账 +${gain}G！`);
+            this.renderOrders(); this.refreshHud();
           });
         });
       }
@@ -664,20 +924,29 @@
       const s = this.app.state; const lv = FG.world.getFarmLevel(s.badges).level;
       this.$('craft-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === this.craftTab));
       const st = s.stations[this.craftTab]; const stDef = STATIONS[this.craftTab];
+      st.queue = st.queue || [];
       const recipes = RECIPES.filter((r) => r.station === this.craftTab);
-      let statusHtml = `<div class="summary-line"><span><strong>${stDef.name}</strong>：${stDef.desc}</span><span class="badge green">空闲</span></div>`;
-      if (st.ready) statusHtml = `<div class="summary-total"><span>✨ 已做好：${ITEMS[st.ready.itemId].name}${QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}</span><button type="button" class="wood-btn small-btn primary-btn" id="btn-collect-station">领取</button></div>`;
+      const qTxt = st.queue.length > 0
+        ? ` · 排队 ${st.queue.length}/2（${st.queue.map((q) => ITEMS[RECIPES.find((x) => x.id === q.recipeId)?.output]?.name || '').join('、')}）`
+        : '';
+      let statusHtml = `<div class="summary-line"><span><strong>${stDef.name}</strong>：${stDef.desc}${qTxt}</span><span class="badge green">空闲</span></div>`;
+      if (st.ready) statusHtml = `<div class="summary-total"><span>✨ 已做好：${ITEMS[st.ready.itemId].name}${QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}${qTxt}</span><button type="button" class="wood-btn small-btn primary-btn" id="btn-collect-station">领取</button></div>`;
       else if (st.recipeId) {
         const r = RECIPES.find((x) => x.id === st.recipeId);
-        statusHtml = `<div class="summary-line"><span>制作中：<strong>${ITEMS[r.output].name}</strong></span><span id="craft-timer-text">${Math.round((st.elapsed / st.duration) * 100)}% · 剩余 ${Math.ceil(st.duration - st.elapsed)}s</span></div>`;
+        statusHtml = `<div class="summary-line"><span>制作中：<strong>${ITEMS[r.output].name}</strong>${qTxt}</span><span id="craft-timer-text">${Math.round((st.elapsed / st.duration) * 100)}% · 剩余 ${Math.ceil(st.duration - st.elapsed)}s</span></div>`;
       }
+      const busy = !!st.recipeId || !!st.ready;
       this.$('craft-body').innerHTML = statusHtml + `<div class="card-grid">${recipes.map((r) => {
         const locked = lv < r.unlockLevel;
-        const can = !locked && !st.recipeId && !st.ready && Object.entries(r.inputs).every(([id, n]) => FG.world.getBagCount(s, id, true) >= n);
+        const queueFull = busy && st.queue.length >= 2;
+        const missing = Object.entries(r.inputs).filter(([id, n]) => FG.world.getBagCount(s, id, true) < n);
+        const can = !locked && !queueFull && missing.length === 0;
         const inp = Object.entries(r.inputs).map(([id, n]) => `<span class="badge ${FG.world.getBagCount(s, id, true) >= n ? 'green' : ''}">${ITEMS[id].name} ${FG.world.getBagCount(s, id, true)}/${n}</span>`).join(' ');
+        const srcHint = missing.length > 0 && ITEM_SOURCES[missing[0][0]]
+          ? `<div class="source-hint">缺 ${ITEMS[missing[0][0]].name}：${ITEM_SOURCES[missing[0][0]]}</div>` : '';
         return `<div class="item-card" style="${locked ? 'opacity:0.65;' : ''}"><div class="item-icon-box">${this.iconImg(r.output)}</div>
-          <div class="item-meta"><div class="item-title">${ITEMS[r.output].name} ×${r.outCount} <span class="badge">${r.duration}s</span> ${locked ? `<span class="badge pink">Lv.${r.unlockLevel}</span>` : ''}</div><div class="item-desc">${inp}</div></div>
-          <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-craft="${r.id}" ${!can ? 'disabled' : ''}>制作</button></div>`;
+          <div class="item-meta"><div class="item-title">${ITEMS[r.output].name} ×${r.outCount} <span class="badge">${r.duration}s</span> ${locked ? `<span class="badge pink">Lv.${r.unlockLevel}</span>` : ''}</div><div class="item-desc">${inp}${srcHint}</div></div>
+          <button type="button" class="wood-btn small-btn ${can ? 'primary-btn' : 'unaffordable'}" data-craft="${r.id}" ${!can ? 'disabled' : ''}>${busy && !queueFull ? '排队' : '制作'}</button></div>`;
       }).join('')}</div>`;
       this.$('btn-collect-station')?.addEventListener('click', () => {
         const got = FG.world.collectStation(s, this.craftTab);
@@ -692,15 +961,30 @@
         btn.addEventListener('click', () => {
           const res = FG.world.startRecipe(s, btn.getAttribute('data-craft'));
           if (!res.ok) { FG.audio.error(); return this.toast(res.msg); }
-          FG.audio.sizzle(); this.renderCraft(); this.refreshHud();
+          FG.audio.sizzle();
+          if (res.queued) this.toast(`已加入排队！当前完成会自动开始下一份～`);
+          this.renderCraft(); this.refreshHud();
         });
       });
     }
 
     openMarket() {
       const s = this.app.state; const hots = s.marketHotItems || [];
-      let html = `<div class="story-content" style="padding:8px 0 12px;"><img src="${FG.sprites.portraitUrls.captain}" class="story-portrait" style="width:52px;height:52px;" alt="">
-        <div class="story-text" style="font-size:13px;">喵呜～ 今天热门收购 <strong>${hots.map((k) => ITEMS[k]?.name || k).join('、')}</strong>（<strong>1.4×</strong>）。累计集市：<strong>${s.marketGoldEarned}G</strong></div></div>
+      if (!s.marketStall) s.marketStall = { slots: [], soldToday: 0 };
+      const slots = s.marketStall.slots || [];
+      const stallSlotsHtml = [0, 1, 2].map((i) => {
+        const it = slots[i];
+        if (!it) return `<div class="stall-slot"><span>摊位 ${i + 1}</span><span style="opacity:0.65;font-size:11px;">点下方摆货</span></div>`;
+        return `<div class="stall-slot filled">${this.iconImg(it.id)}<span>${ITEMS[it.id]?.name || it.id}</span></div>`;
+      }).join('');
+
+      let html = `<div class="story-content" style="padding:4px 0 8px;"><img src="${FG.sprites.portraitUrls.captain}" class="story-portrait" style="width:50px;height:50px;" alt="">
+        <div class="story-text" style="font-size:13px;">喵呜～ 今天热门 <strong>${hots.map((k) => ITEMS[k]?.name || k).join('、')}</strong>（<strong>1.4×</strong>）！摆摊开张额外 +10% 热闹溢价。累计集市：<strong>${s.marketGoldEarned}G</strong></div></div>
+        <div class="stall-slot-row">${stallSlotsHtml}</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          ${slots.length > 0 ? `<button type="button" class="wood-btn small-btn" id="btn-stall-clear">撤回摆货</button>` : ''}
+          <button type="button" class="wood-btn small-btn primary-btn ${slots.length === 0 ? 'unaffordable' : ''}" id="btn-stall-open" ${slots.length === 0 ? 'disabled' : ''}>敲铃开摊 (${slots.length}/3)</button>
+        </div>
         <div class="card-grid"><div class="item-card"><div class="item-icon-box">${this.iconImg('golden_egg')}</div>
         <div class="item-meta"><div class="item-title">稀有彩蛋 <span class="badge pink">必出焦糖小鸡</span></div></div>
         <button type="button" class="wood-btn small-btn primary-btn ${s.gold < 220 ? 'unaffordable' : ''}" id="btn-buy-rare-chicken">220G</button></div>
@@ -709,15 +993,51 @@
           const hot = hots.includes(row.id);
           const price = Math.round(it.sellPrice * QUALITY_MULT[row.quality || 0] * (hot ? 1.4 : 1));
           return `<div class="item-card ${hot ? 'done' : ''}"><div class="item-icon-box">${this.iconImg(row.id)}</div>
-            <div class="item-meta"><div class="item-title">${it.name}${QUALITY_LABEL[row.quality]} ${hot ? '<span class="badge pink">1.4x</span>' : ''} ×${row.count}</div><div class="item-desc">${price}G</div></div>
-            <button type="button" class="wood-btn small-btn primary-btn" data-msell="${row.id}|${row.quality}|${price}">卖1</button></div>`;
+            <div class="item-meta"><div class="item-title">${it.name}${QUALITY_LABEL[row.quality]} ${hot ? '<span class="badge pink">1.4x</span>' : ''} ×${row.count}</div><div class="item-desc">摊位价 ≈${Math.round(price * 1.1)}G</div></div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <button type="button" class="wood-btn small-btn" data-mput="${row.id}|${row.quality}|${price}" ${slots.length >= 3 ? 'disabled' : ''} style="font-size:11px;padding:3px 7px;">摆上摊</button>
+              <button type="button" class="wood-btn small-btn primary-btn" data-msell="${row.id}|${row.quality}|${price}" style="font-size:11px;padding:3px 7px;">直卖</button>
+            </div></div>`;
         }).join('')}</div>`;
       this.$('market-body').innerHTML = html;
+      this.$('btn-stall-clear')?.addEventListener('click', () => {
+        for (const it of slots) FG.world.addBagItem(s, it.id, it.quality || 0, 1);
+        s.marketStall.slots = []; FG.audio.click(); this.openMarket(); this.refreshHud();
+      });
+      this.$('btn-stall-open')?.addEventListener('click', () => {
+        if (slots.length === 0) return;
+        let total = 0;
+        const buyers = ['铃兰', '老橡木', '游客小栗', '山谷邮差'];
+        const lines = [];
+        for (const it of slots) {
+          const gain = Math.round(it.price * 1.1);
+          total += gain;
+          lines.push(`${buyers[Math.floor(Math.random() * buyers.length)]}买走了「${ITEMS[it.id]?.name || it.id}」+${gain}G`);
+        }
+        s.gold += total;
+        s.marketGoldEarned += total;
+        s.marketStall.soldToday = (s.marketStall.soldToday || 0) + slots.length;
+        s.marketStall.slots = [];
+        s.mood = Math.min(100, (s.mood || 70) + 12);
+        FG.audio.bell();
+        setTimeout(() => FG.audio.coin(), 160);
+        this.toast(`🎪 敲铃开摊大卖 +${total}G！（${lines[0]}…）`);
+        FG.world.checkStoryProgress(s, this); this.openMarket(); this.refreshHud();
+      });
       this.$('btn-buy-rare-chicken')?.addEventListener('click', () => {
         if (s.gold < 220) { FG.audio.error(); return this.toast('金币不足 220G！'); }
         if (s.animals.filter((a) => a.kind === 'chicken').length >= FG.world.animalCap(s, 'chicken')) { FG.audio.error(); return this.toast('鸡舍满啦！'); }
         s.gold -= 220; const a = FG.world.spawnAnimal(s, 'chicken', { variant: 'caramel' });
         FG.audio.goal(); this.toast(`迎来焦糖小鸡「${a.name}」！`); this.openMarket(); this.refreshHud();
+      });
+      this.$('market-body').querySelectorAll('[data-mput]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (slots.length >= 3) return;
+          const [id, qs, ps] = btn.getAttribute('data-mput').split('|');
+          if (!FG.world.removeBagItem(s, id, Number(qs), 1)) return;
+          slots.push({ id, quality: Number(qs), price: Number(ps) });
+          FG.audio.place(); this.openMarket(); this.refreshHud();
+        });
       });
       this.$('market-body').querySelectorAll('[data-msell]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1012,7 +1332,7 @@
     showSummary(sum) {
       const lines = [
         `<div class="summary-line"><span>今日天气</span><strong>${WEATHERS[sum.weatherToday]?.name || '晴朗'}${sum.weatherToday === 'rain' ? '（全图自动浇水）' : ''}</strong></div>`,
-        `<div class="summary-line"><span>昨晚日记</span><span>${sum.diaryText}</span></div>`,
+        `<div class="summary-line" style="gap:10px;align-items:flex-start;"><span style="white-space:nowrap;flex-shrink:0;">昨晚日记</span><span style="text-align:right;">${sum.diaryText}</span></div>`,
         `<div class="summary-line"><span>竹筒洒水器浇灌</span><strong>${sum.sprinklerWatered} 格</strong></div>`,
         `<div class="summary-line"><span>昨晚成长的作物</span><strong>${sum.grownCount} 株</strong></div>`,
       ];

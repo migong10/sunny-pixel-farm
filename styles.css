@@ -1216,3 +1216,181 @@ dialog.game-dialog::backdrop {
   .virtual-joystick { bottom: 102px; left: 10px; width: 88px; height: 88px; }
   .joystick-knob { left: 24px; top: 24px; }
 }
+
+/* ---- V5 Windmill Project, Storage Box, Indoor Room, Fishing QTE, Market Stall ---- */
+[hidden] { display: none !important; }
+
+.wm-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fffdf7;
+  border: 2.5px solid #dec39a;
+  border-radius: 12px;
+}
+.wm-step.done { background: #effae9; border-color: #8cc97b; }
+.wm-lantern-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  padding: 10px;
+  background: #432b24;
+  border-radius: 12px;
+}
+.wm-lantern {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #8c7666;
+  background: #5c4338;
+  border: 2px solid #7a5c4d;
+}
+.wm-lantern.lit {
+  background: radial-gradient(circle, #fff9be 0%, #ffd452 100%);
+  color: #5c3400;
+  border-color: #fff2a8;
+  box-shadow: 0 0 10px rgba(255, 224, 110, 0.75);
+}
+
+.storage-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.storage-col {
+  background: rgba(255, 252, 244, 0.8);
+  border: 2px solid #dec39a;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.storage-col h3 { margin: 0; font-size: 14px; color: var(--wood-dark); }
+@media (max-width: 560px) {
+  .storage-cols { grid-template-columns: 1fr; }
+}
+
+.indoor-scene {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f3dec1 0%, #e0ba8a 42%, #c99763 100%);
+  border: 3px solid var(--wood-dark);
+  box-shadow: inset 0 0 24px rgba(95, 58, 41, 0.2);
+}
+.indoor-hotspot {
+  appearance: none;
+  min-height: 92px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 3px solid var(--wood-dark);
+  background: rgba(255, 250, 238, 0.92);
+  color: var(--outline);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  box-shadow: 0 4px 0 var(--wood-dark);
+  transition: transform 0.08s ease;
+}
+.indoor-hotspot:hover { transform: translateY(-2px); background: #fffdf7; }
+.indoor-hotspot:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--wood-dark); }
+.indoor-hotspot .hs-emoji { font-size: 26px; }
+.indoor-hotspot strong { font-size: 14px; color: var(--wood-dark); }
+.indoor-hotspot span { font-size: 11px; color: #7b5a45; }
+
+.fish-qte-body { align-items: center; text-align: center; }
+.fish-pond {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  border-radius: 14px;
+  border: 3px solid var(--wood-dark);
+  background: linear-gradient(180deg, #88d1f0 0%, #4da7d4 65%, #3787b3 100%);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fish-water-line {
+  position: absolute;
+  left: 0; right: 0; top: 54%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.fish-bobber {
+  width: 24px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #eb5846 0% 50%, #fffdf8 50% 100%);
+  border: 3px solid var(--outline);
+  animation: bobber-idle 1.4s ease-in-out infinite;
+  transition: transform 0.12s ease;
+}
+.fish-bobber.bite {
+  animation: bobber-bite 0.25s ease-in-out infinite;
+  transform: translateY(14px);
+}
+@keyframes bobber-idle {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(4px); }
+}
+@keyframes bobber-bite {
+  0%, 100% { transform: translateY(14px) rotate(-8deg); }
+  50% { transform: translateY(18px) rotate(8deg); }
+}
+.fish-alert {
+  position: absolute;
+  top: 12px;
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffe970;
+  text-shadow: 0 3px 0 #432b24;
+  animation: alert-pop 0.3s ease;
+}
+@keyframes alert-pop {
+  0% { transform: scale(0.5); }
+  100% { transform: scale(1.1); }
+}
+.fish-qte-status { font-size: 14px; font-weight: 700; color: var(--wood-dark); min-height: 22px; }
+.fish-reel-btn { width: 100%; min-height: 52px; font-size: 16px; }
+
+.stall-slot-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.stall-slot {
+  min-height: 62px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 2px dashed #c9a675;
+  background: #fff9eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  text-align: center;
+}
+.stall-slot.filled { border-style: solid; border-color: #8cc97b; background: #effae9; }
+.stall-slot img { width: 26px; height: 26px; image-rendering: pixelated; }
+
+.source-hint { font-size: 10.5px; color: #9a5b32; background: #fff3dd; padding: 1px 6px; border-radius: 6px; }
+.rain-bonus-badge { background: #d4ecff; color: #195c8c; border: 1px solid #88bde8; }

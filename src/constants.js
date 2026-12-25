@@ -416,19 +416,40 @@
     rain: { id: 'rain', name: '小雨', chance: 0.16 },
   };
 
-  // Key map coordinates (with towering Windmill, Egg Basket, Calf Nest, Creek Fishing!)
+  const ITEM_SOURCES = {
+    radish: '耕作区播种 (2天)',
+    wheat: '耕作区播种 (3天, 送干草)',
+    carrot: '耕作区播种 (3天)',
+    tomato: '耕作区播种 (再生)',
+    strawberry: '小卖部购种 (4天)',
+    sunflower: '小卖部购种 (5天)',
+    egg: '鸡舍拾蛋 / 地面鸡蛋',
+    golden_egg: '高亲密小鸡产出',
+    milk: '牛棚成年小牛挤奶',
+    golden_milk: '高亲密成年小牛挤奶',
+    hay: '割野草 / 收小麦 / 小卖部',
+    fertilizer: '牧场动物掉落 / 小卖部',
+    fish: '南边小溪木桥垂钓',
+    shell: '南边小溪木桥垂钓',
+  };
+
+  // Key map coordinates (V5 adds storageBox, mailbox, coopTrough, barnTrough!)
   const BUILDINGS = {
     house: { x: 2, y: 2, w: 6, h: 4, doorX: 5, doorY: 6 },
+    mailbox: { x: 7, y: 6, w: 1, h: 1 },
+    storageBox: { x: 2, y: 8, w: 1, h: 1 },
     orderBoard: { x: 9, y: 5, w: 2, h: 1 },
     windmill: { x: 13, y: 2, w: 4, h: 3 },
     coop: { x: 20, y: 2, w: 5, h: 3, doorX: 22, doorY: 5 },
     barn: { x: 26, y: 2, w: 6, h: 4, doorX: 29, doorY: 6 },
     incubator: { x: 20, y: 5, w: 1, h: 1 },
+    coopTrough: { x: 21, y: 5, w: 1, h: 1 },
     eggBasket: { x: 24, y: 5, w: 1, h: 1 },
     calfNest: { x: 26, y: 6, w: 2, h: 1 },
+    barnTrough: { x: 28, y: 6, w: 1, h: 1 },
     bell: { x: 18, y: 7, w: 1, h: 1 },
     shop: { x: 25, y: 15, w: 4, h: 3, frontX: 26, frontY: 18 },
-    marketCart: { x: 19, y: 15, w: 3, h: 2 }, // Active on Weekend Market days (day % 7 === 0)!
+    marketCart: { x: 19, y: 15, w: 3, h: 2 },
   };
 
   const FARM_PLOT = { x: 2, y: 9, w: 8, h: 8 };
@@ -440,9 +461,10 @@
     CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES, ANIMALS,
     FARM_LEVELS, ORDER_TEMPLATES, SHOP_SUPPLIES, SHOP_DECORS,
     QUALITY_MULT, QUALITY_LABEL, QUALITY_NAME, SEASONS, WEATHERS,
-    BUILDINGS, FARM_PLOT, PASTURE,
-    SAVE_KEY: 'sunny_pixel_farm_save_v4',
-    SAVE_BAK_KEY: 'sunny_pixel_farm_save_v4_bak',
+    BUILDINGS, FARM_PLOT, PASTURE, ITEM_SOURCES,
+    SAVE_KEY: 'sunny_pixel_farm_save_v5',
+    SAVE_BAK_KEY: 'sunny_pixel_farm_save_v5_bak',
+    LEGACY_V4_KEY: 'sunny_pixel_farm_save_v4',
     LEGACY_V3_KEY: 'sunny_pixel_farm_save_v3',
   };
 })();

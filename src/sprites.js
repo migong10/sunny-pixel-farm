@@ -1644,6 +1644,50 @@
     return c;
   }
 
+  function buildMailbox(hasMail = false) {
+    const { c, ctx } = makeCanvas(16, 22);
+    px(ctx, 7, 10, 2, 11, PAL.woodDark);
+    rbox(ctx, 3, 5, 10, 7, '#649fd1', PAL.outline);
+    px(ctx, 4, 6, 8, 2, '#9cd0f5');
+    if (hasMail) {
+      px(ctx, 13, 3, 2, 5, '#e25e56'); // raised red flag!
+      px(ctx, 5, 1, 6, 4, '#fff9eb');
+      dot(ctx, 8, 3, '#e25e56');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildStorageBox() {
+    const { c, ctx } = makeCanvas(20, 18);
+    rbox(ctx, 2, 4, 16, 13, PAL.woodMid, PAL.outline);
+    px(ctx, 3, 5, 14, 4, PAL.woodLight);
+    px(ctx, 2, 9, 16, 2, PAL.woodDark);
+    rbox(ctx, 8, 8, 4, 4, PAL.gold, PAL.outline);
+    return c;
+  }
+
+  function buildTrough(filled = false) {
+    const { c, ctx } = makeCanvas(20, 14);
+    rbox(ctx, 2, 5, 16, 8, PAL.woodMid, PAL.outline);
+    px(ctx, 3, 6, 14, 4, '#5a3829');
+    if (filled) {
+      px(ctx, 3, 3, 14, 5, '#f0c559');
+      px(ctx, 5, 2, 10, 3, '#ffe38a');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildVines() {
+    const { c, ctx } = makeCanvas(40, 28);
+    const leaf = (x, y, col) => { px(ctx, x, y, 4, 3, col); dot(ctx, x + 1, y - 1, '#7bd968'); };
+    px(ctx, 6, 22, 28, 3, '#3c7a44');
+    px(ctx, 10, 14, 3, 10, '#3c7a44');
+    px(ctx, 28, 12, 3, 12, '#3c7a44');
+    leaf(6, 19, '#4ea353'); leaf(14, 17, '#5eb85b'); leaf(22, 19, '#4ea353');
+    leaf(29, 14, '#5eb85b'); leaf(9, 10, '#4ea353'); leaf(18, 22, '#6fd160');
+    return autoOutline(c, PAL.outline);
+  }
+
   function buildAll() {
     const sprites = {
       grass: buildGrassTiles(),
@@ -1669,6 +1713,12 @@
       calfNestEmpty: buildCalfNest(false),
       calfNestActive: buildCalfNest(true),
       marketCart: buildMarketCart(),
+      mailboxEmpty: buildMailbox(false),
+      mailboxFull: buildMailbox(true),
+      storageBox: buildStorageBox(),
+      troughEmpty: buildTrough(false),
+      troughFilled: buildTrough(true),
+      windmillVines: buildVines(),
       skillet: [buildSkillet(0), buildSkillet(1)],
       churn: [buildChurn(0), buildChurn(1)],
       compost: [buildCompost(0), buildCompost(1)],
