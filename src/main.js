@@ -10,11 +10,10 @@
       this.renderer = new FG.Renderer(this.canvas);
       this.ui = new FG.GameUI(this);
       this.onTitleScreen = true;
-      this.paused = false;
       this.sleeping = false;
-      this.timeSpeed = 1;
       this.input = { up: false, down: false, left: false, right: false };
       this.lastTs = performance.now();
+      this.uiSyncTimer = 0;
 
       this.initTitle();
       this.bindEvents();
@@ -31,13 +30,10 @@
         btnStart.textContent = '重新开始';
       }
       btnStart.addEventListener('click', () => {
-        FG.audio.ensure();
-        FG.audio.coin();
-        this.startNewGame();
+        FG.audio.ensure(); FG.audio.coin(); this.startNewGame();
       });
       btnContinue.addEventListener('click', () => {
-        FG.audio.ensure();
-        FG.audio.coin();
+        FG.audio.ensure(); FG.audio.coin();
         const s = FG.world.loadGame();
         if (s) this.state = s;
         this.enterGame();
@@ -55,7 +51,7 @@
       this.onTitleScreen = false;
       document.getElementById('title-overlay').hidden = true;
       this.ui.showHud(true);
-      this.ui.toast('早安！先去摸摸小鸡团子、浇浇地吧 ☀');
+      this.ui.toast('早安！试着收熟萝卜、点 R 摇铃召唤小鸡，或去工坊烤面包吧～');
     }
 
     bindEvents() {
@@ -79,19 +75,19 @@
         if (e.key === ' ' || k === 'e') {
           e.preventDefault();
           FG.entities.executeAction(this.state, this.particles, this.ui);
-        } else if (k >= '1' && k <= '7') {
+        } else if (k >= '1' && k <= '8') {
           const idx = Number(k) - 1;
           if (idx === 3 && this.state.selectedSlot === 3) this.ui.cycleSeed();
           else this.state.selectedSlot = idx;
           FG.audio.click();
           this.ui.refreshHud();
-        } else if (k === 'b') {
-          this.ui.openShop();
-        } else if (k === 'p') {
-          this.ui.openAnimals();
-        } else if (k === 'j') {
-          this.ui.openJournal();
-        }
+        } else if (k === 'r') {
+          FG.entities.ringBell(this.state, this.particles, this.ui);
+        } else if (k === 'o') this.ui.openOrders();
+        else if (k === 'c') this.ui.openCraft();
+        else if (k === 'b') this.ui.openShop();
+        else if (k === 'p') this.ui.openAnimals();
+        else if (k === 'j') this.ui.openJournal();
       });
 
       window.addEventListener('keyup', (e) => setKey(e, false));
@@ -109,14 +105,11 @@
         const wy = (tile.y + 0.5) * FG.CONST.TILE;
         const dist = Math.hypot(wx - this.state.player.x, wy - this.state.player.y);
         if (dist <= 44) {
-          // Face clicked tile & act immediately!
           const dx = wx - this.state.player.x;
           const dy = wy - this.state.player.y;
-          if (Math.abs(dx) > Math.abs(dy)) this.state.player.dir = dx > 0 ? 3 : 2;
-          else this.state.player.dir = dy > 0 ? 0 : 1;
+          this.state.player.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 0 : 1);
           FG.entities.executeAction(this.state, this.particles, this.ui, tile.x, tile.y);
         } else {
-          // Walk smoothly there and act upon arrival!
           this.state.player.targetTile = { x: tile.x, y: tile.y };
           this.state.player.pendingClick = { x: tile.x, y: tile.y };
         }
@@ -125,8 +118,7 @@
       this.canvas.addEventListener('wheel', (e) => {
         if (this.onTitleScreen || this.ui.hasOpenDialog()) return;
         const slots = FG.entities.getHotbarSlots(this.state);
-        const dir = e.deltaY > 0 ? 1 : -1;
-        this.state.selectedSlot = (this.state.selectedSlot + dir + slots.length) % slots.length;
+        this.state.selectedSlot = (this.state.selectedSlot + (e.deltaY > 0 ? 1 : -1) + slots.length) % slots.length;
         this.ui.refreshHud();
       }, { passive: true });
     }
@@ -135,30 +127,31 @@
       const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastTs) / 1000));
       this.lastTs = ts;
 
-      if (!this.onTitleScreen && !this.sleeping && !this.paused && !this.ui.hasOpenDialog()) {
-        // Gentle clock: 10 game mins = 1.8 real sec at 1x
+      if (!this.onTitleScreen && !this.sleeping) {
         const prevMin = Math.floor(this.state.minuteOfDay / 10);
-        this.state.minuteOfDay = Math.min(23 * 60 + 50, this.state.minuteOfDay + dt * (10 / 1.8) * this.timeSpeed);
-        if (Math.floor(this.state.minuteOfDay / 10) !== prevMin) {
-          this.ui.refreshHud();
-          if (Math.floor(this.state.minuteOfDay) === 20 * 60) {
-            this.ui.toast('月亮升起来啦，小动物们回棚睡觉咯，记得回农舍休息。');
-          }
+        this.state.minuteOfDay = Math.min(23 * 60 + 50, this.state.minuteOfDay + dt * (10 / 2.2));
+        // Real-time workshops continue cooking smoothly even while checking menus!
+        FG.entities.updateStations(dt, this.state, this.particles, this.ui);
+        if (!this.ui.hasOpenDialog()) {
+          FG.entities.updatePlayer(dt, this.state, this.input, this.particles, this.ui);
         }
-        FG.entities.updatePlayer(dt, this.state, this.input, this.particles, this.ui);
+        this.uiSyncTimer += dt;
+        if (Math.floor(this.state.minuteOfDay / 10) !== prevMin || this.uiSyncTimer >= 0.9) {
+          this.uiSyncTimer = 0;
+          this.ui.refreshHud();
+        }
       }
 
-      // Keep living world breathing even on title screen!
       FG.entities.updateAnimals(dt, this.state, this.particles);
       this.particles.update(dt, this.state);
 
       if (!this.onTitleScreen && !this.sleeping && !this.ui.hasOpenDialog()) {
         const hover = this.renderer.hoverTile;
+        const closeHover = hover && Math.hypot((hover.x + 0.5) * 16 - this.state.player.x, (hover.y + 0.5) * 16 - this.state.player.y) <= 44;
         const act = FG.entities.getContextAction(
-          this.state,
-          this.particles,
-          hover && Math.hypot((hover.x + 0.5) * 16 - this.state.player.x, (hover.y + 0.5) * 16 - this.state.player.y) <= 44 ? hover.x : undefined,
-          hover && Math.hypot((hover.x + 0.5) * 16 - this.state.player.x, (hover.y + 0.5) * 16 - this.state.player.y) <= 44 ? hover.y : undefined,
+          this.state, this.particles,
+          closeHover ? hover.x : undefined,
+          closeHover ? hover.y : undefined,
         );
         this.ui.updateContextHint(act ? act.label : '');
       } else {
