@@ -1,6 +1,6 @@
 (() => {
   const FG = (window.FarmGame = window.FarmGame || {});
-  const { TILE, MAP_W, MAP_H, CROPS, ITEMS, ANIMALS, BUILDINGS, PASTURE, FARM_PLOT } = FG.CONST;
+  const { TILE, MAP_W, MAP_H, CROPS, ITEMS, STATIONS, PERSONALITIES, ANIMALS, BUILDINGS, PASTURE } = FG.CONST;
 
   class ParticleSystem {
     constructor() {
@@ -11,7 +11,6 @@
       this.clouds = [];
       this.smokeTimer = 0;
 
-      // Initialize drifting cozy clouds
       for (let i = 0; i < 4; i++) {
         this.clouds.push({
           x: Math.random() * MAP_W * TILE,
@@ -21,8 +20,7 @@
           speed: 7 + Math.random() * 5,
         });
       }
-      // Butterflies / fireflies
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 14; i++) {
         this.ambients.push({
           x: (2 + Math.random() * (MAP_W - 4)) * TILE,
           y: (4 + Math.random() * (MAP_H - 6)) * TILE,
@@ -32,7 +30,6 @@
           dirX: Math.random() < 0.5 ? 1 : -1,
         });
       }
-      // Rain particles
       for (let i = 0; i < 90; i++) {
         this.rainDrops.push({
           x: Math.random() * MAP_W * TILE,
@@ -49,52 +46,56 @@
         water: ['#7ad7f7', '#d9f6ff', '#48b1e0'],
         grass: ['#73d462', '#a8eb82', '#4c9e4e'],
         sparkle: ['#fff29c', '#ffd659', '#ffffff'],
+        rainbow: ['#ff8fb1', '#ffe066', '#7ce8d0', '#8fa8ff'],
         milk: ['#ffffff', '#e6f3fa', '#fff8d9'],
         heart: ['#ff758f'],
         note: ['#ffd154', '#7fd4ff'],
         smoke: ['#f7f0e6', '#e6ddd0'],
+        steam: ['#ffffff', '#fff5e6'],
         gold: ['#ffd659', '#fff4ad', '#f0a629'],
       };
       const pal = colors[kind] || colors.sparkle;
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = kind === 'heart' || kind === 'note' ? 6 + Math.random() * 10 : 18 + Math.random() * 34;
+        const floaty = kind === 'heart' || kind === 'note' || kind === 'smoke' || kind === 'steam';
+        const spd = floaty ? 6 + Math.random() * 10 : 18 + Math.random() * 34;
         this.list.push({
           kind,
           x,
           y,
-          vx: kind === 'heart' || kind === 'note' || kind === 'smoke' ? (Math.random() - 0.5) * 10 : Math.cos(ang) * spd,
-          vy: kind === 'heart' || kind === 'note' ? -24 - Math.random() * 14 : kind === 'smoke' ? -14 - Math.random() * 8 : Math.sin(ang) * spd - 16,
-          life: kind === 'smoke' ? 2.4 : 0.45 + Math.random() * 0.35,
-          maxLife: kind === 'smoke' ? 2.4 : 0.8,
-          size: kind === 'smoke' ? 3 + Math.random() * 3 : 2 + Math.random() * 2,
+          vx: floaty ? (Math.random() - 0.5) * 10 : Math.cos(ang) * spd,
+          vy: floaty ? -20 - Math.random() * 14 : Math.sin(ang) * spd - 16,
+          life: kind === 'smoke' ? 2.4 : kind === 'steam' ? 0.9 : 0.48 + Math.random() * 0.35,
+          maxLife: kind === 'smoke' ? 2.4 : kind === 'steam' ? 0.9 : 0.82,
+          size: kind === 'smoke' || kind === 'steam' ? 3 + Math.random() * 2 : 2 + Math.random() * 2,
           color: pal[i % pal.length],
-          gravity: kind === 'heart' || kind === 'note' || kind === 'smoke' ? 0 : 75,
+          gravity: floaty ? 0 : 75,
         });
       }
     }
 
     floatText(x, y, text, color = '#fff7e0') {
-      this.floats.push({ x, y, text, color, life: 1.25, maxLife: 1.25 });
+      this.floats.push({ x, y, text, color, life: 1.35, maxLife: 1.35 });
     }
 
     update(dt, state) {
-      // Chimney smoke!
       this.smokeTimer += dt;
       if (this.smokeTimer > 0.65) {
         this.smokeTimer = 0;
-        const sx = (BUILDINGS.house.x + 4.65) * TILE;
-        const sy = (BUILDINGS.house.y - 0.6) * TILE;
-        this.burst(sx, sy, 'smoke', 1);
+        this.burst((BUILDINGS.house.x + 4.65) * TILE, (BUILDINGS.house.y - 0.6) * TILE, 'smoke', 1);
+        // Active workshop steam!
+        for (const stDef of Object.values(STATIONS)) {
+          const st = state.stations[stDef.id];
+          if (st?.recipeId && !st.ready) {
+            this.burst((stDef.x + 0.5) * TILE, (stDef.y - 0.25) * TILE, 'steam', 1);
+          }
+        }
       }
 
-      // Clouds
       for (const c of this.clouds) {
         c.x += c.speed * dt;
         if (c.x > MAP_W * TILE + 80) c.x = -c.w - 40;
       }
-
-      // Ambient butterflies / fireflies
       for (const a of this.ambients) {
         a.phase += dt * 3.5;
         a.x += a.dirX * a.speed * dt * (state.weather === 'breeze' ? 1.5 : 0.8);
@@ -103,8 +104,6 @@
         if (a.x > (MAP_W - 1) * TILE) a.dirX = -1;
         a.y = Math.max(40, Math.min((MAP_H - 3) * TILE, a.y));
       }
-
-      // Rain
       if (state.weather === 'rain') {
         for (const r of this.rainDrops) {
           r.x -= r.speed * 0.25 * dt;
@@ -115,55 +114,36 @@
           }
         }
       }
-
-      // Burst particles
       for (let i = this.list.length - 1; i >= 0; i--) {
         const p = this.list[i];
         p.life -= dt;
-        if (p.life <= 0) {
-          this.list.splice(i, 1);
-          continue;
-        }
+        if (p.life <= 0) { this.list.splice(i, 1); continue; }
         p.vy += p.gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        if (p.kind === 'smoke') p.size += dt * 2.5;
+        if (p.kind === 'smoke' || p.kind === 'steam') p.size += dt * 2.2;
       }
-
-      // Floating texts
       for (let i = this.floats.length - 1; i >= 0; i--) {
         const f = this.floats[i];
         f.life -= dt;
-        f.y -= 20 * dt;
+        f.y -= 18 * dt;
         if (f.life <= 0) this.floats.splice(i, 1);
       }
     }
   }
 
-  // Build ordered hotbar slots for UI & input
   function getHotbarSlots(state) {
-    const shortCropName = {
-      radish: '小萝卜',
-      wheat: '小麦',
-      carrot: '胡萝卜',
-      tomato: '番茄',
-      sunflower: '太阳花',
-    };
-    const slots = [
+    const cropDef = CROPS[state.activeSeed];
+    return [
       { id: 'hoe', kind: 'tool', name: '锄头', icon: 'hoe' },
-      { id: 'watering_can', kind: 'tool', name: state.upgrades.copperCan ? '铜水壶' : '水壶', icon: 'watering_can', waterBar: state.waterLevel / state.maxWater },
+      { id: 'watering_can', kind: 'tool', name: '云朵壶', icon: 'watering_can' },
       { id: 'scythe', kind: 'tool', name: '镰刀', icon: 'scythe' },
-      { id: 'seed', kind: 'seed', name: shortCropName[state.activeSeed] || '种子', icon: `seed_${state.activeSeed}`, count: state.seeds[state.activeSeed] || 0 },
+      { id: 'seed', kind: 'seed', name: cropDef?.shortName || '种子', icon: `seed_${state.activeSeed}`, count: state.seeds[state.activeSeed] || 0 },
       { id: 'hay', kind: 'hay', name: '干草', icon: 'hay', count: state.hay },
+      { id: 'growth_dew', kind: 'dew', name: '彩虹露', icon: 'growth_dew', count: FG.world.getBagCount(state, 'growth_dew') },
+      { id: 'happy_cookie', kind: 'cookie', name: '小饼干', icon: 'happy_cookie', count: FG.world.getBagCount(state, 'happy_cookie') },
+      { id: 'sprinkler', kind: 'sprinkler', name: '洒水器', icon: 'sprinkler', count: state.sprinklerInventory || 0 },
     ];
-    const fertCount = FG.world.getBagCount(state, 'fertilizer');
-    slots.push({ id: 'fertilizer', kind: 'fertilizer', name: '有机肥', icon: 'fertilizer', count: fertCount });
-
-    const carrotCount = FG.world.getBagCount(state, 'carrot');
-    const wheatCount = FG.world.getBagCount(state, 'wheat');
-    const snackId = carrotCount > 0 ? 'carrot' : wheatCount > 0 ? 'wheat' : 'carrot';
-    slots.push({ id: `snack_${snackId}`, kind: 'snack', itemId: snackId, name: shortCropName[snackId] || ITEMS[snackId].name, icon: snackId, count: FG.world.getBagCount(state, snackId) });
-    return slots;
   }
 
   function getFacingTile(state) {
@@ -175,153 +155,177 @@
     return { x: tx + ox, y: ty + oy };
   }
 
+  function getLandmarkAt(tx, ty) {
+    const h = BUILDINGS.house;
+    if (tx >= h.x + 1 && tx <= h.x + 4 && ty >= h.y + 3 && ty <= h.y + 4) return { type: 'house' };
+    const ob = BUILDINGS.orderBoard;
+    if (tx >= ob.x && tx < ob.x + ob.w && ty >= ob.y && ty <= ob.y + 1) return { type: 'orders' };
+    const bell = BUILDINGS.bell;
+    if (tx === bell.x && ty === bell.y) return { type: 'bell' };
+    const inc = BUILDINGS.incubator;
+    if (tx === inc.x && ty === inc.y) return { type: 'incubator' };
+    const sh = BUILDINGS.shop;
+    if (tx >= sh.x && tx < sh.x + sh.w && ty >= sh.y && ty < sh.y + sh.h + 1) return { type: 'shop' };
+    for (const st of Object.values(STATIONS)) {
+      if (tx === st.x && ty === st.y) return { type: 'station', stationId: st.id };
+    }
+    return null;
+  }
+
   function findNearbyEntity(state, px, py, radius = 26) {
-    // 1. Ground items (eggs & fertilizer)
     for (const item of state.groundItems) {
       const d = Math.hypot(item.x - px, item.y - py);
       if (d < radius) return { type: 'ground', obj: item, dist: d };
     }
-    // 2. Animals
-    let bestAnimal = null;
-    let bestDist = radius + 6;
+    let best = null;
+    let bestDist = radius + 8;
     for (const a of state.animals) {
       const r = a.kind === 'cow' ? radius + 12 : radius + 4;
       const d = Math.hypot(a.x - px, a.y - py);
       if (d < r && d < bestDist) {
         bestDist = d;
-        bestAnimal = a;
+        best = a;
       }
     }
-    if (bestAnimal) return { type: 'animal', obj: bestAnimal, dist: bestDist };
-    return null;
-  }
-
-  function getLandmarkAt(tx, ty) {
-    const h = BUILDINGS.house;
-    if (tx >= h.x + 1 && tx <= h.x + 4 && ty >= h.y + 3 && ty <= h.y + 4) return 'house';
-    const w = BUILDINGS.well;
-    if (tx >= w.x && tx < w.x + w.w && ty >= w.y && ty < w.y + w.h) return 'well';
-    const s = BUILDINGS.shipping;
-    if (tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h + 1) return 'shipping';
-    const sh = BUILDINGS.shop;
-    if (tx >= sh.x && tx < sh.x + sh.w && ty >= sh.y && ty < sh.y + sh.h + 1) return 'shop';
+    if (best) return { type: 'animal', obj: best, dist: bestDist };
     return null;
   }
 
   function getContextAction(state, particles, tx, ty) {
     const px = tx !== undefined ? (tx + 0.5) * TILE : state.player.x;
     const py = ty !== undefined ? (ty + 0.5) * TILE : state.player.y;
-    const pCenterDist = (x, y) => Math.hypot(x - state.player.x, y - state.player.y);
+    const pDist = (x, y) => Math.hypot(x - state.player.x, y - state.player.y);
 
-    // Check landmark nearby
-    const lookTile = tx !== undefined ? { x: tx, y: ty } : getFacingTile(state);
-    const lm = getLandmarkAt(lookTile.x, lookTile.y) || getLandmarkAt(Math.floor(state.player.x / TILE), Math.floor(state.player.y / TILE) - 1);
-    if (lm === 'house') return { label: '进入农舍 · 睡觉迎接明天', kind: 'house' };
-    if (lm === 'well') return { label: '水井 · 装满水壶', kind: 'well' };
-    if (lm === 'shipping') return { label: '出货木箱 · 出售收获物', kind: 'shipping' };
-    if (lm === 'shop') return { label: '晴风小卖部 · 买种子 / 领养鸡牛', kind: 'shop' };
+    const look = tx !== undefined ? { x: tx, y: ty } : getFacingTile(state);
+    const lm = getLandmarkAt(look.x, look.y) || getLandmarkAt(Math.floor(state.player.x / TILE), Math.floor(state.player.y / TILE) - 1);
+    if (lm) {
+      if (lm.type === 'house') return { label: '农舍 · 休息迎接明天', kind: 'house' };
+      if (lm.type === 'orders') return { label: '今日小食订单 · 即时交付', kind: 'orders' };
+      if (lm.type === 'bell') return { label: '摇牧场铜铃 · 召唤所有小可爱！', kind: 'bell' };
+      if (lm.type === 'shop') return { label: '晴风小卖部 · 种子/领养/洒水器', kind: 'shop' };
+      if (lm.type === 'incubator') {
+        if (state.incubator.active) return { label: `暖暖孵化窝 · 还有 ${state.incubator.daysLeft} 天破壳`, kind: 'incubator_info' };
+        return { label: '暖暖孵化窝 · 放1颗鸡蛋免费孵小鸡', kind: 'incubator_put' };
+      }
+      if (lm.type === 'station') {
+        const st = state.stations[lm.stationId];
+        const stDef = STATIONS[lm.stationId];
+        if (st.ready) return { label: `收获 ${ITEMS[st.ready.itemId].name} ×${st.ready.count}`, kind: 'station_collect', stationId: lm.stationId };
+        if (st.recipeId) return { label: `${stDef.name}制作中… ${Math.ceil(st.duration - st.elapsed)}s`, kind: 'station_open', stationId: lm.stationId };
+        return { label: `打开 ${stDef.name} · 制作料理`, kind: 'station_open', stationId: lm.stationId };
+      }
+    }
 
-    // Ground items near click or player
     const near = findNearbyEntity(state, px, py, 24) || findNearbyEntity(state, state.player.x, state.player.y, 26);
-    if (near && pCenterDist(near.obj.x, near.obj.y) < 42) {
+    if (near && pDist(near.obj.x, near.obj.y) < 44) {
       if (near.type === 'ground') {
-        const label = near.obj.kind === 'fertilizer' ? '拾取有机肥' : near.obj.kind === 'golden_egg' ? '捡起金蛋！' : '捡起新鲜鸡蛋';
-        return { label, kind: 'pickup', obj: near.obj };
+        const names = { egg: '捡起新鲜鸡蛋', golden_egg: '捡起金蛋！', fertilizer: '拾取有机肥' };
+        return { label: names[near.obj.kind] || '拾取', kind: 'pickup', obj: near.obj };
       }
       if (near.type === 'animal') {
         const a = near.obj;
         const slot = getHotbarSlots(state)[state.selectedSlot];
-        if (a.kind === 'cow' && a.productReady) {
-          return { label: `给「${a.name}」挤牛奶`, kind: 'milk', obj: a };
+        if (a.kind === 'cow' && a.productReady) return { label: `给「${a.name}」挤牛奶`, kind: 'milk', obj: a };
+        if (slot && slot.kind === 'cookie' && FG.world.getBagCount(state, 'happy_cookie') > 0) {
+          return { label: `喂「${a.name}」心情小饼干`, kind: 'feed_cookie', obj: a };
         }
         if (slot && slot.kind === 'hay' && !a.fedToday && state.hay >= ANIMALS[a.kind].feedNeed) {
-          return { label: `喂「${a.name}」吃干草 (${ANIMALS[a.kind].feedNeed}份)`, kind: 'feed_hay', obj: a };
+          return { label: `喂「${a.name}」吃干草`, kind: 'feed_hay', obj: a };
         }
-        if (slot && slot.kind === 'snack' && !a.snackToday && FG.world.getBagCount(state, slot.itemId) > 0) {
-          return { label: `喂「${a.name}」${ITEMS[slot.itemId].name}`, kind: 'feed_snack', obj: a, itemId: slot.itemId };
-        }
-        if (!a.pettedToday) {
-          return { label: `摸摸「${a.name}」`, kind: 'pet', obj: a };
-        }
-        return { label: `「${a.name}」很开心`, kind: 'pet', obj: a };
+        return { label: a.pettedToday ? `陪「${a.name}」玩一会儿` : `摸摸「${a.name}」(${PERSONALITIES[a.personality]?.name})`, kind: 'pet', obj: a };
       }
     }
 
-    // Tile actions
-    const t = state.tiles[lookTile.y]?.[lookTile.x];
+    const t = state.tiles[look.y]?.[look.x];
     if (t && t.crop && t.crop.days >= CROPS[t.crop.id].growDays) {
-      return { label: `收获 ${CROPS[t.crop.id].name}`, kind: 'harvest', tx: lookTile.x, ty: lookTile.y };
+      return { label: `收获 ${CROPS[t.crop.id].name}`, kind: 'harvest', tx: look.x, ty: look.y };
     }
 
     const slot = getHotbarSlots(state)[state.selectedSlot];
     if (t && slot) {
       if (slot.kind === 'tool' && slot.id === 'hoe') {
-        if (t.type === 'grass' && t.soil === 0 && !t.fence && !t.wildGrass) return { label: '翻开松软耕地', kind: 'hoe', tx: lookTile.x, ty: lookTile.y };
-        if (t.soil > 0 && !t.crop) return { label: '还原为草地', kind: 'hoe', tx: lookTile.x, ty: lookTile.y };
+        const hasSpr = state.sprinklers.some((s) => s.x === look.x && s.y === look.y);
+        if (!hasSpr && t.type === 'grass' && t.soil === 0 && !t.fence && !t.wildGrass) return { label: '翻开耕地', kind: 'hoe', tx: look.x, ty: look.y };
+        if (t.soil > 0 && !t.crop) return { label: '复原草地', kind: 'hoe', tx: look.x, ty: look.y };
       }
       if (slot.kind === 'tool' && slot.id === 'watering_can' && t.soil > 0) {
-        return { label: state.waterLevel > 0 ? '浇水润土' : '水壶空了，去水井装水吧', kind: 'water', tx: lookTile.x, ty: lookTile.y };
+        return { label: '云朵雨露浇水（无体力消耗！）', kind: 'water', tx: look.x, ty: look.y };
       }
       if (slot.kind === 'tool' && slot.id === 'scythe' && t.wildGrass) {
-        return { label: '割取野草 (+1 干草)', kind: 'scythe', tx: lookTile.x, ty: lookTile.y };
+        return { label: '割取野草 (+1 干草)', kind: 'scythe', tx: look.x, ty: look.y };
       }
       if (slot.kind === 'seed' && t.soil > 0 && !t.crop) {
-        return { label: `播下 ${CROPS[state.activeSeed].name}`, kind: 'plant', tx: lookTile.x, ty: lookTile.y };
+        return { label: `播下 ${CROPS[state.activeSeed].name}`, kind: 'plant', tx: look.x, ty: look.y };
       }
-      if (slot.kind === 'fertilizer' && t.soil > 0 && !t.fertilized) {
-        return { label: '施有机肥 (催熟升星)', kind: 'fertilize', tx: lookTile.x, ty: lookTile.y };
+      if (slot.kind === 'dew' && t.crop && t.crop.days < CROPS[t.crop.id].growDays) {
+        return { label: `滴彩虹生长露 · 立刻长一阶！`, kind: 'use_dew', tx: look.x, ty: look.y };
+      }
+      if (slot.kind === 'sprinkler' && (t.type === 'grass' || t.soil > 0) && !t.crop && !t.fence && !state.sprinklers.some((s) => s.x === look.x && s.y === look.y)) {
+        return { label: '放置竹筒洒水器 (自动润湿3×3)', kind: 'place_sprinkler', tx: look.x, ty: look.y };
       }
     }
     return null;
   }
 
-  function spendStamina(state, amount, particles, ui) {
-    if (state.stamina < amount) {
-      ui.toast('有点累啦，回农舍睡觉或吃颗萝卜恢复体力吧！');
-      FG.audio.error();
-      return false;
+  function ringBell(state, particles, ui) {
+    state.bellSwingTimer = 1.6;
+    FG.audio.bell();
+    particles.burst((BUILDINGS.bell.x + 0.5) * TILE, (BUILDINGS.bell.y - 0.5) * TILE, 'note', 4);
+    particles.floatText(state.player.x, state.player.y - 26, '叮铃铃～ 大家快来！', '#ffe680');
+    for (const a of state.animals) {
+      if (a.state !== 'sleep') {
+        a.state = 'rush';
+        a.stateTimer = 4.2;
+        a.bounce = 0.9;
+        particles.burst(a.x, a.y - 14, 'sparkle', 2);
+      }
     }
-    state.stamina = Math.max(0, state.stamina - amount);
-    if (state.stamina <= 15 && state.stamina > 0) {
-      particles.floatText(state.player.x, state.player.y - 26, '体力快见底咯', '#ffd180');
-    }
-    return true;
+    ui?.toast?.('叮铃铃！所有小鸡和小牛都朝你跑来啦～');
   }
 
   function executeAction(state, particles, ui, optTx, optTy) {
     const act = getContextAction(state, particles, optTx, optTy);
     if (!act) return false;
     const p = state.player;
-    p.actionTimer = 0.24;
-    p.actionKind = act.kind;
-    p.bounce = 0.6;
+    p.actionTimer = 0.22;
+    p.bounce = 0.55;
 
-    const unlockCheck = () => {
-      const goals = FG.world.checkGoals(state);
-      for (const g of goals) {
-        FG.audio.goal();
-        ui.toast(`🎉 达成目标「${g.title}」+${g.reward}G！`);
-      }
-    };
-
-    if (act.kind === 'house') {
-      ui.triggerSleep();
+    if (act.kind === 'house') { ui.triggerSleep(); return true; }
+    if (act.kind === 'orders') { ui.openOrders(); return true; }
+    if (act.kind === 'shop') { ui.openShop(); return true; }
+    if (act.kind === 'bell') { ringBell(state, particles, ui); return true; }
+    if (act.kind === 'incubator_info') {
+      ui.toast(`暖暖孵化窝里的蛋还有 ${state.incubator.daysLeft} 天就要破壳啦！`);
       return true;
     }
-    if (act.kind === 'well') {
-      state.waterLevel = state.maxWater;
-      FG.audio.refill();
-      particles.burst((BUILDINGS.well.x + 1) * TILE, (BUILDINGS.well.y + 1) * TILE, 'water', 10);
-      particles.floatText(p.x, p.y - 26, '水壶装满啦！', '#9ee8ff');
+    if (act.kind === 'incubator_put') {
+      if (FG.world.getBagCount(state, 'egg') <= 0) {
+        FG.audio.error();
+        ui.toast('背包里还没有鸡蛋，先去牧场捡一颗蛋吧！');
+        return false;
+      }
+      FG.world.consumeAnyQuality(state, 'egg', 1);
+      state.incubator.active = true;
+      state.incubator.daysLeft = FG.world.getFarmLevel(state.badges).level >= 4 ? 1 : 2;
+      FG.audio.hatch();
+      particles.burst((BUILDINGS.incubator.x + 0.5) * TILE, (BUILDINGS.incubator.y + 0.3) * TILE, 'heart', 3);
+      ui.toast(`已放进鸡蛋！${state.incubator.daysLeft} 天清晨免费孵出新小鸡～`);
       ui.refreshHud();
       return true;
     }
-    if (act.kind === 'shipping') {
-      ui.openShipping();
+    if (act.kind === 'station_collect') {
+      const got = FG.world.collectStation(state, act.stationId);
+      if (got) {
+        FG.audio.harvest();
+        const stDef = STATIONS[act.stationId];
+        particles.burst((stDef.x + 0.5) * TILE, (stDef.y) * TILE, 'gold', 9);
+        particles.floatText((stDef.x + 0.5) * TILE, (stDef.y - 0.5) * TILE, `${ITEMS[got.itemId].name} ×${got.count}！`, '#fff4a8');
+        ui.refreshHud();
+      }
       return true;
     }
-    if (act.kind === 'shop') {
-      ui.openShop();
+    if (act.kind === 'station_open') {
+      ui.openCraft(act.stationId);
       return true;
     }
     if (act.kind === 'pickup') {
@@ -334,39 +338,50 @@
         FG.audio.egg();
         particles.burst(item.x, item.y - 4, item.kind === 'golden_egg' ? 'gold' : 'sparkle', 8);
         particles.floatText(item.x, item.y - 16, item.kind === 'golden_egg' ? '金蛋 +1！' : '鸡蛋 +1', '#fff4a8');
-        if (item.quality === 2) FG.world.completeGoal(state, 'gold_quality');
       } else {
         FG.audio.plant();
         particles.burst(item.x, item.y - 4, 'grass', 6);
         particles.floatText(item.x, item.y - 16, '有机肥 +1', '#d8f5a2');
       }
-      unlockCheck();
       ui.refreshHud();
       return true;
     }
     if (act.kind === 'milk') {
       const a = act.obj;
       const prod = a.milkGolden ? 'golden_milk' : 'milk';
-      const q = a.milkQuality || 0;
+      const cnt = a.milkDouble || 1;
       a.productReady = false;
       a.bounce = 1;
       a.state = 'happy';
       a.stateTimer = 1.4;
-      state.stats.milked += 1;
-      FG.world.addBagItem(state, prod, q, 1);
-      if (q === 2) FG.world.completeGoal(state, 'gold_quality');
+      state.stats.milked += cnt;
+      FG.world.addBagItem(state, prod, a.milkQuality || 0, cnt);
       FG.audio.milk();
       particles.burst(a.x, a.y - 8, 'milk', 10);
-      particles.burst(a.x, a.y - 16, 'note', 2);
-      particles.floatText(a.x, a.y - 26, prod === 'golden_milk' ? '特浓金奶 +1！' : '鲜牛奶 +1', '#fffdf0');
-      unlockCheck();
+      particles.floatText(a.x, a.y - 26, `${ITEMS[prod].name} ×${cnt}！`, '#fffdf0');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'feed_cookie') {
+      const a = act.obj;
+      if (!FG.world.consumeAnyQuality(state, 'happy_cookie', 1)) return false;
+      a.fedToday = true;
+      a.snackToday = true;
+      a.friendship = Math.min(100, a.friendship + 25);
+      a.mood = 100;
+      a.bounce = 1.2;
+      a.state = 'happy';
+      a.stateTimer = 1.6;
+      FG.audio.magic();
+      particles.burst(a.x, a.y - 16, 'rainbow', 8);
+      particles.burst(a.x, a.y - 18, 'heart', 3);
+      particles.floatText(a.x, a.y - 28, '心情拉满！亲密+25', '#ffadc6');
       ui.refreshHud();
       return true;
     }
     if (act.kind === 'feed_hay') {
       const a = act.obj;
-      const need = ANIMALS[a.kind].feedNeed;
-      state.hay -= need;
+      state.hay -= ANIMALS[a.kind].feedNeed;
       a.fedToday = true;
       a.mood = Math.min(100, a.mood + 18);
       a.bounce = 1;
@@ -379,26 +394,6 @@
       ui.refreshHud();
       return true;
     }
-    if (act.kind === 'feed_snack') {
-      const a = act.obj;
-      const itemId = act.itemId;
-      const fav = (a.kind === 'chicken' && ITEMS[itemId].chickenSnack) || (a.kind === 'cow' && ITEMS[itemId].cowSnack);
-      const bagRow = state.bag.find((b) => b.id === itemId);
-      if (!bagRow) return false;
-      FG.world.removeBagItem(state, itemId, bagRow.quality, 1);
-      a.snackToday = true;
-      a.fedToday = true;
-      a.friendship = Math.min(100, a.friendship + (fav ? 15 : 8));
-      a.mood = Math.min(100, a.mood + (fav ? 35 : 20));
-      a.bounce = 1.1;
-      a.state = 'happy';
-      a.stateTimer = 1.5;
-      FG.audio.heart();
-      particles.burst(a.x, a.y - 16, 'heart', fav ? 4 : 2);
-      particles.floatText(a.x, a.y - 26, fav ? `超喜欢！亲密+15` : '好吃！亲密+8', '#ffb3c6');
-      ui.refreshHud();
-      return true;
-    }
     if (act.kind === 'pet') {
       const a = act.obj;
       a.bounce = 1;
@@ -408,15 +403,11 @@
       else FG.audio.cow();
       if (!a.pettedToday) {
         a.pettedToday = true;
-        a.friendship = Math.min(100, a.friendship + 8);
+        const extra = a.personality === 'clingy' ? 4 : 0;
+        a.friendship = Math.min(100, a.friendship + 8 + extra);
         a.mood = Math.min(100, a.mood + 20);
         particles.burst(a.x, a.y - 14, 'heart', 3);
         particles.floatText(a.x, a.y - 24, `「${a.name}」好开心`, '#ffadc0');
-        const g = FG.world.completeGoal(state, 'pet_chicken');
-        if (g) {
-          FG.audio.goal();
-          ui.toast(`🎉 达成目标「${g.title}」+${g.reward}G！`);
-        }
       } else {
         particles.burst(a.x, a.y - 14, 'note', 1);
       }
@@ -431,79 +422,44 @@
       FG.world.addBagItem(state, crop.id, q, 1);
       if (def.hayBonus > 0) state.hay += def.hayBonus;
       state.stats.harvested += 1;
-      if (q === 2) FG.world.completeGoal(state, 'gold_quality');
       FG.audio.harvest();
       const wx = (act.tx + 0.5) * TILE;
       const wy = (act.ty + 0.5) * TILE;
       particles.burst(wx, wy - 6, q === 2 ? 'gold' : 'sparkle', 9);
-      const qMark = FG.CONST.QUALITY_LABEL[q];
-      particles.floatText(wx, wy - 18, `${def.name}${qMark} +1${def.hayBonus ? ` · 干草+${def.hayBonus}` : ''}`, '#fff6b0');
-
+      particles.floatText(wx, wy - 18, `${def.name}${FG.CONST.QUALITY_LABEL[q]} +1${def.hayBonus ? ` · 干草+${def.hayBonus}` : ''}`, '#fff6b0');
       crop.harvestsLeft -= 1;
-      if (def.regrowDays > 0 && crop.harvestsLeft > 0) {
-        crop.days = def.growDays - def.regrowDays;
-      } else {
-        t.crop = null;
-        t.fertilized = false;
-      }
-      unlockCheck();
+      if (def.regrowDays > 0 && crop.harvestsLeft > 0) crop.days = def.growDays - def.regrowDays;
+      else { t.crop = null; t.fertilized = false; }
       ui.refreshHud();
       return true;
     }
     if (act.kind === 'hoe') {
       const t = state.tiles[act.ty][act.tx];
       if (t.soil > 0 && !t.crop) {
-        t.soil = 0;
-        t.fertilized = false;
+        t.soil = 0; t.fertilized = false;
         FG.audio.hoe();
         particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'grass', 6);
         return true;
       }
-      if (!spendStamina(state, 2, particles, ui)) return false;
       t.soil = state.weather === 'rain' ? 2 : 1;
       t.emptyTilledDays = 0;
       FG.audio.hoe();
       particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'soil', 8);
-      ui.refreshHud();
       return true;
     }
     if (act.kind === 'water') {
-      if (state.waterLevel <= 0) {
-        FG.audio.error();
-        ui.toast('水壶空啦！去农舍旁的小水井装满水吧。');
-        return false;
-      }
-      if (!spendStamina(state, 2, particles, ui)) return false;
-      const targets = [{ x: act.tx, y: act.ty }];
-      if (state.upgrades.copperCan) {
-        const horiz = p.dir === 0 || p.dir === 1;
-        targets.push(horiz ? { x: act.tx - 1, y: act.ty } : { x: act.tx, y: act.ty - 1 });
-        targets.push(horiz ? { x: act.tx + 1, y: act.ty } : { x: act.tx, y: act.ty + 1 });
-      }
-      let used = 0;
-      for (const tg of targets) {
-        const nt = state.tiles[tg.y]?.[tg.x];
-        if (nt && nt.soil > 0 && state.waterLevel > 0) {
-          nt.soil = 2;
-          state.waterLevel -= 1;
-          used++;
-          particles.burst((tg.x + 0.5) * TILE, (tg.y + 0.5) * TILE, 'water', 7);
-        }
-      }
-      if (used > 0) FG.audio.water();
-      ui.refreshHud();
-      return used > 0;
+      const t = state.tiles[act.ty][act.tx];
+      t.soil = 2;
+      FG.audio.water();
+      particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'water', 9);
+      return true;
     }
     if (act.kind === 'scythe') {
-      if (!spendStamina(state, 1, particles, ui)) return false;
-      const t = state.tiles[act.ty][act.tx];
-      t.wildGrass = false;
+      state.tiles[act.ty][act.tx].wildGrass = false;
       state.hay += 1;
       FG.audio.scythe();
-      const wx = (act.tx + 0.5) * TILE;
-      const wy = (act.ty + 0.5) * TILE;
-      particles.burst(wx, wy, 'grass', 9);
-      particles.floatText(wx, wy - 14, '干草 +1', '#e8ff9c');
+      particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'grass', 9);
+      particles.floatText((act.tx + 0.5) * TILE, (act.ty + 0.3) * TILE, '干草 +1', '#e8ff9c');
       ui.refreshHud();
       return true;
     }
@@ -511,30 +467,38 @@
       const seedId = state.activeSeed;
       if ((state.seeds[seedId] || 0) <= 0) {
         FG.audio.error();
-        ui.toast('这种种子用完啦，去小卖部补点吧！');
+        ui.toast('这种种子用完啦，去小卖部或做订单获取吧！');
         return false;
       }
-      const t = state.tiles[act.ty][act.tx];
       const def = CROPS[seedId];
-      t.crop = { id: seedId, days: 0, qualityBoost: t.fertilized ? 1 : 0, harvestsLeft: def.maxHarvests };
+      state.tiles[act.ty][act.tx].crop = { id: seedId, days: 0, qualityBoost: 0, harvestsLeft: def.maxHarvests };
       state.seeds[seedId] -= 1;
       FG.audio.plant();
       particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'soil', 5);
       ui.refreshHud();
       return true;
     }
-    if (act.kind === 'fertilize') {
-      if (!FG.world.removeBagItem(state, 'fertilizer', 0, 1)) {
-        FG.audio.error();
-        ui.toast('没有有机肥啦，养的小鸡小牛会定期掉落哦！');
-        return false;
-      }
+    if (act.kind === 'use_dew') {
+      if (!FG.world.consumeAnyQuality(state, 'growth_dew', 1)) return false;
       const t = state.tiles[act.ty][act.tx];
-      t.fertilized = true;
-      if (t.crop) t.crop.qualityBoost = Math.min(2, (t.crop.qualityBoost || 0) + 1);
-      FG.audio.plant();
-      particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'sparkle', 7);
-      particles.floatText((act.tx + 0.5) * TILE, (act.ty + 0.2) * TILE, '已施有机肥！', '#d7ff99');
+      const def = CROPS[t.crop.id];
+      t.crop.days = Math.min(def.growDays, t.crop.days + 1);
+      t.crop.qualityBoost = Math.min(2, (t.crop.qualityBoost || 0) + 1);
+      t.soil = 2;
+      FG.audio.magic();
+      particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.4) * TILE, 'rainbow', 12);
+      particles.floatText((act.tx + 0.5) * TILE, (act.ty + 0.1) * TILE, '噗咻！生长加速！', '#aef7f0');
+      ui.refreshHud();
+      return true;
+    }
+    if (act.kind === 'place_sprinkler') {
+      if ((state.sprinklerInventory || 0) <= 0) return false;
+      state.sprinklerInventory -= 1;
+      state.sprinklers.push({ x: act.tx, y: act.ty });
+      FG.world.applySprinklers(state);
+      FG.audio.water();
+      particles.burst((act.tx + 0.5) * TILE, (act.ty + 0.5) * TILE, 'water', 14);
+      particles.floatText((act.tx + 0.5) * TILE, act.ty * TILE, '自动洒水 3×3！', '#9ee8ff');
       ui.refreshHud();
       return true;
     }
@@ -545,11 +509,8 @@
     const p = state.player;
     const tryMove = (nx, ny) => {
       const hw = 4.5;
-      const points = [
-        [nx - hw, ny], [nx + hw, ny],
-        [nx - hw, ny - 4], [nx + hw, ny - 4],
-      ];
-      return points.every(([x, y]) => !FG.world.isBlocked(state, Math.floor(x / TILE), Math.floor(y / TILE), false));
+      return [[nx - hw, ny], [nx + hw, ny], [nx - hw, ny - 4], [nx + hw, ny - 4]]
+        .every(([x, y]) => !FG.world.isBlocked(state, Math.floor(x / TILE), Math.floor(y / TILE), false));
     };
     if (tryMove(p.x + dx, p.y)) p.x += dx;
     if (tryMove(p.x, p.y + dy)) p.y += dy;
@@ -565,34 +526,23 @@
     let ix = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     let iy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
 
-    // Keyboard cancels click-to-walk target
     if (ix !== 0 || iy !== 0) {
-      p.targetTile = null;
-      p.pendingClick = null;
+      p.targetTile = null; p.pendingClick = null;
     } else if (p.targetTile) {
       const tx = (p.targetTile.x + 0.5) * TILE;
       const ty = (p.targetTile.y + 0.5) * TILE;
-      const ddx = tx - p.x;
-      const ddy = ty - p.y;
-      const dist = Math.hypot(ddx, ddy);
-      if (dist <= 20) {
-        // Face clicked tile & execute!
-        if (Math.abs(ddx) > Math.abs(ddy)) p.dir = ddx > 0 ? 3 : 2;
-        else p.dir = ddy > 0 ? 0 : 1;
+      const dist = Math.hypot(tx - p.x, ty - p.y);
+      if (dist <= 22) {
+        if (Math.abs(tx - p.x) > Math.abs(ty - p.y)) p.dir = tx > p.x ? 3 : 2;
+        else p.dir = ty > p.y ? 0 : 1;
         const click = p.pendingClick;
-        p.targetTile = null;
-        p.pendingClick = null;
+        p.targetTile = null; p.pendingClick = null;
         if (click) executeAction(state, particles, ui, click.x, click.y);
       } else {
-        ix = ddx / dist;
-        iy = ddy / dist;
-        // Abort if stuck against obstacle
+        ix = (tx - p.x) / dist;
+        iy = (ty - p.y) / dist;
         p._stuck = (p._stuck || 0) + dt;
-        if (p._stuck > 2.2) {
-          p.targetTile = null;
-          p.pendingClick = null;
-          p._stuck = 0;
-        }
+        if (p._stuck > 2.2) { p.targetTile = null; p.pendingClick = null; p._stuck = 0; }
       }
     } else {
       p._stuck = 0;
@@ -600,14 +550,10 @@
 
     const len = Math.hypot(ix, iy);
     if (len > 0.01) {
-      const nx = ix / len;
-      const ny = iy / len;
-      const speed = state.stamina <= 10 ? 58 : 82;
-      movePlayerWithCollision(state, nx * speed * dt, ny * speed * dt);
+      movePlayerWithCollision(state, (ix / len) * 86 * dt, (iy / len) * 86 * dt);
       p.moving = true;
-      if (Math.abs(nx) > Math.abs(ny)) p.dir = nx > 0 ? 3 : 2;
-      else p.dir = ny > 0 ? 0 : 1;
-      p.animTimer += dt * 9;
+      p.dir = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? 3 : 2) : (iy > 0 ? 0 : 1);
+      p.animTimer += dt * 9.5;
       p.step = Math.floor(p.animTimer) % 2 === 0 ? 1 : 2;
     } else {
       p.moving = false;
@@ -615,18 +561,68 @@
     }
   }
 
+  function updateStations(dt, state, particles, ui) {
+    if (state.bellSwingTimer > 0) state.bellSwingTimer = Math.max(0, state.bellSwingTimer - dt);
+    for (const stDef of Object.values(STATIONS)) {
+      const st = state.stations[stDef.id];
+      if (st && st.recipeId && !st.ready) {
+        st.elapsed += dt;
+        if (st.elapsed >= st.duration) {
+          const r = FG.CONST.RECIPES.find((x) => x.id === st.recipeId);
+          if (r) {
+            st.ready = { itemId: r.output, count: r.outCount };
+            st.recipeId = null;
+            FG.audio.egg();
+            particles.burst((stDef.x + 0.5) * TILE, stDef.y * TILE, 'sparkle', 8);
+            ui?.toast?.(`✨ ${stDef.name}做好了「${ITEMS[r.output].name}」！快去领取～`);
+          }
+        }
+      }
+    }
+  }
+
   function updateAnimals(dt, state, particles) {
     const isNight = state.minuteOfDay >= 19 * 60 + 30;
     const isRain = state.weather === 'rain';
     const slot = getHotbarSlots(state)[state.selectedSlot];
-    const holdingFood = slot && (slot.kind === 'hay' || slot.kind === 'snack');
+    const holdingFood = slot && (slot.kind === 'hay' || slot.kind === 'cookie');
 
     for (const a of state.animals) {
       a.animTimer += dt;
       if (a.bounce > 0) a.bounce = Math.max(0, a.bounce - dt * 4);
       a.stateTimer -= dt;
 
-      // Night / rain -> gentle sleep near coop/barn!
+      // Personality passive traits during daytime!
+      if (!isNight) {
+        if (a.personality === 'singer') {
+          a.singTimer = (a.singTimer || 12) - dt;
+          if (a.singTimer <= 0) {
+            a.singTimer = 14 + Math.random() * 10;
+            particles.burst(a.x, a.y - 16, 'note', 2);
+            for (const other of state.animals) {
+              if (other !== a && Math.hypot(other.x - a.x, other.y - a.y) < 56) {
+                other.mood = Math.min(100, other.mood + 5);
+              }
+            }
+          }
+        }
+        if (a.personality === 'curious') {
+          a.curiousTimer = (a.curiousTimer || 18) - dt;
+          if (a.curiousTimer <= 0) {
+            a.curiousTimer = 24 + Math.random() * 14;
+            if (Math.random() < 0.6) {
+              state.gold += 12;
+              particles.burst(a.x, a.y - 6, 'gold', 5);
+              particles.floatText(a.x, a.y - 20, `刨到金币 +12G!`, '#ffe578');
+            } else {
+              state.seeds.radish = (state.seeds.radish || 0) + 1;
+              particles.burst(a.x, a.y - 6, 'sparkle', 5);
+              particles.floatText(a.x, a.y - 20, `刨到小种子 +1!`, '#cfff9e');
+            }
+          }
+        }
+      }
+
       if (isNight) {
         const homeX = a.kind === 'chicken' ? 22.5 * TILE : 28.5 * TILE;
         const homeY = a.kind === 'chicken' ? 6.2 * TILE : 7.0 * TILE;
@@ -637,20 +633,37 @@
           a.x += ((homeX - a.x) / dist) * spd * dt;
           a.y += ((homeY - a.y) / dist) * spd * dt;
           a.facing = homeX < a.x ? -1 : 1;
+        } else a.state = 'sleep';
+        continue;
+      }
+
+      // Rush happily toward player when bell is rung!
+      if (a.state === 'rush') {
+        const d = Math.hypot(state.player.x - a.x, state.player.y - a.y);
+        if (d > 24 && a.stateTimer > 0) {
+          const spd = a.kind === 'chicken' ? 42 : 28;
+          const nx = a.x + ((state.player.x - a.x) / d) * spd * dt;
+          const ny = a.y + ((state.player.y - a.y) / d) * spd * dt;
+          if (!FG.world.isBlocked(state, Math.floor(nx / TILE), Math.floor(ny / TILE), true)) {
+            a.x = nx; a.y = ny;
+          }
+          a.facing = state.player.x < a.x ? -1 : 1;
         } else {
-          a.state = 'sleep';
+          a.state = 'happy'; a.bounce = 0.8; a.stateTimer = 1.2;
         }
         continue;
       }
 
-      // Follow player when holding hay or favorite snack!
       const pDist = Math.hypot(state.player.x - a.x, state.player.y - a.y);
-      if (holdingFood && !a.fedToday && pDist < 72 && pDist > 18 && !isRain) {
-        a.state = 'walk';
-        const spd = a.kind === 'chicken' ? 32 : 20;
-        a.x += ((state.player.x - a.x) / pDist) * spd * dt;
-        a.y += ((state.player.y - a.y) / pDist) * spd * dt;
-        a.facing = state.player.x < a.x ? -1 : 1;
+      if ((holdingFood || a.personality === 'clingy') && pDist < 72 && pDist > 22 && !isRain) {
+        const spd = a.kind === 'chicken' ? 30 : 19;
+        const nx = a.x + ((state.player.x - a.x) / pDist) * spd * dt;
+        const ny = a.y + ((state.player.y - a.y) / pDist) * spd * dt;
+        if (!FG.world.isBlocked(state, Math.floor(nx / TILE), Math.floor(ny / TILE), true)) {
+          a.state = 'walk';
+          a.x = nx; a.y = ny;
+          a.facing = state.player.x < a.x ? -1 : 1;
+        }
         continue;
       }
 
@@ -666,30 +679,20 @@
           const nx = a.x + (dx / d) * spd * dt;
           const ny = a.y + (dy / d) * spd * dt;
           if (!FG.world.isBlocked(state, Math.floor(nx / TILE), Math.floor(ny / TILE), true)) {
-            a.x = nx;
-            a.y = ny;
-            a.facing = dx < 0 ? -1 : 1;
-          } else {
-            a.state = 'idle';
-            a.stateTimer = 1.0;
-          }
+            a.x = nx; a.y = ny; a.facing = dx < 0 ? -1 : 1;
+          } else { a.state = 'idle'; a.stateTimer = 1.0; }
         }
       } else if (a.stateTimer <= 0) {
-        // Hungry? Look for wild grass nearby to graze!
         const tileHere = state.tiles[Math.floor(a.y / TILE)]?.[Math.floor(a.x / TILE)];
         if (!a.fedToday && tileHere && tileHere.wildGrass) {
           tileHere.wildGrass = false;
           a.fedToday = true;
           a.mood = Math.min(100, a.mood + 25);
-          a.state = 'happy';
-          a.bounce = 1;
-          a.stateTimer = 1.4;
+          a.state = 'happy'; a.bounce = 1; a.stateTimer = 1.4;
           particles.burst(a.x, a.y - 8, 'grass', 6);
           particles.floatText(a.x, a.y - 20, '啃了鲜草 +心情!', '#cfff96');
           continue;
         }
-
-        // Choose wander vs idle/peck/eat
         if (Math.random() < (isRain ? 0.25 : 0.6)) {
           const minX = (a.kind === 'chicken' ? PASTURE.x + 0.6 : PASTURE.x + 4.5) * TILE;
           const maxX = (a.kind === 'chicken' ? PASTURE.x + 6.5 : PASTURE.x + PASTURE.w - 0.8) * TILE;
@@ -697,8 +700,7 @@
           const maxY = (isRain ? PASTURE.y + 2.2 : PASTURE.y + PASTURE.h - 0.8) * TILE;
           a.targetX = minX + Math.random() * (maxX - minX);
           a.targetY = minY + Math.random() * (maxY - minY);
-          a.state = 'walk';
-          a.stateTimer = 2.2 + Math.random() * 2.5;
+          a.state = 'walk'; a.stateTimer = 2.2 + Math.random() * 2.5;
         } else {
           a.state = Math.random() < 0.45 ? (a.kind === 'chicken' ? 'peck' : 'eat') : 'idle';
           a.stateTimer = 1.8 + Math.random() * 2.8;
@@ -712,8 +714,10 @@
     getHotbarSlots,
     getFacingTile,
     getContextAction,
+    ringBell,
     executeAction,
     updatePlayer,
+    updateStations,
     updateAnimals,
   };
 })();
