@@ -68,87 +68,47 @@
       src.start(t);
     }
 
-    hoe() {
-      this.noise(0.09, 380, 0.11, 0, 'lowpass');
-      this.tone(130, 0.08, 'triangle', 0.09, 0, 72);
-    }
+    hoe() { this.noise(0.09, 380, 0.11, 0, 'lowpass'); this.tone(130, 0.08, 'triangle', 0.09, 0, 72); }
+    water() { this.noise(0.18, 1700, 0.07, 0, 'bandpass'); this.tone(520, 0.09, 'sine', 0.04, 0.03, 760); this.tone(660, 0.07, 'sine', 0.03, 0.09, 880); }
+    plant() { this.tone(360, 0.06, 'triangle', 0.08, 0, 480); this.tone(520, 0.06, 'triangle', 0.06, 0.05, 580); }
+    scythe() { this.noise(0.12, 2200, 0.07, 0, 'highpass'); this.tone(290, 0.08, 'triangle', 0.04, 0.01, 180); }
+    harvest() { this.tone(523.25, 0.09, 'sine', 0.09, 0, 659.25); this.tone(659.25, 0.11, 'sine', 0.09, 0.055, 783.99); this.tone(1046.5, 0.14, 'triangle', 0.06, 0.11); }
+    egg() { this.tone(698.46, 0.08, 'sine', 0.08, 0, 880); this.tone(1046.5, 0.12, 'sine', 0.07, 0.06); }
+    chicken() { this.tone(920, 0.065, 'triangle', 0.07, 0, 1280); this.tone(1120, 0.08, 'triangle', 0.06, 0.075, 1460); }
+    cow() { this.tone(165, 0.28, 'sawtooth', 0.025, 0, 145); this.tone(175, 0.26, 'triangle', 0.055, 0.01, 138); }
+    milk() { this.noise(0.12, 1900, 0.045, 0, 'bandpass'); this.tone(480, 0.07, 'sine', 0.06, 0.02, 720); this.tone(720, 0.09, 'sine', 0.05, 0.08, 920); }
+    heart() { this.tone(587.33, 0.08, 'sine', 0.07, 0); this.tone(783.99, 0.12, 'sine', 0.07, 0.06); }
+    coin() { this.tone(987.77, 0.08, 'triangle', 0.07, 0); this.tone(1318.5, 0.12, 'triangle', 0.07, 0.06); this.tone(1568, 0.16, 'sine', 0.06, 0.12); }
+    click() { this.tone(620, 0.04, 'triangle', 0.04, 0, 740); }
+    error() { this.tone(240, 0.1, 'triangle', 0.07, 0, 180); }
+    goal() { [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => this.tone(n, 0.16, 'triangle', 0.07, i * 0.07)); }
+    sleep() { [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) => this.tone(n, 0.32, 'sine', 0.055, i * 0.11)); }
 
-    water() {
-      this.noise(0.18, 1700, 0.07, 0, 'bandpass');
-      this.tone(520, 0.09, 'sine', 0.04, 0.03, 760);
-      this.tone(660, 0.07, 'sine', 0.03, 0.09, 880);
+    // New original sounds!
+    bell() {
+      this.tone(1318.5, 0.45, 'sine', 0.09, 0);
+      this.tone(1975.5, 0.32, 'sine', 0.05, 0.02);
+      this.tone(1567.98, 0.45, 'sine', 0.08, 0.14);
+      this.tone(2349.3, 0.25, 'sine', 0.04, 0.16);
     }
-
-    refill() {
-      this.noise(0.22, 1200, 0.08, 0, 'bandpass');
-      this.tone(420, 0.1, 'sine', 0.05, 0, 620);
-      this.tone(620, 0.12, 'sine', 0.05, 0.08, 860);
+    sizzle() {
+      this.noise(0.24, 2400, 0.06, 0, 'highpass');
+      this.tone(440, 0.08, 'triangle', 0.06, 0.06, 620);
     }
-
-    plant() {
-      this.tone(360, 0.06, 'triangle', 0.08, 0, 480);
-      this.tone(520, 0.06, 'triangle', 0.06, 0.05, 580);
+    magic() {
+      [587.33, 739.99, 880, 1174.66, 1479.98].forEach((n, i) => this.tone(n, 0.22, 'sine', 0.06, i * 0.045));
     }
-
-    scythe() {
-      this.noise(0.12, 2200, 0.07, 0, 'highpass');
-      this.tone(290, 0.08, 'triangle', 0.04, 0.01, 180);
+    hatch() {
+      this.noise(0.08, 1200, 0.07, 0, 'bandpass');
+      this.tone(660, 0.08, 'triangle', 0.08, 0.08, 920);
+      this.tone(920, 0.1, 'triangle', 0.08, 0.18, 1320);
+      this.tone(1046.5, 0.22, 'sine', 0.08, 0.28);
     }
-
-    harvest() {
-      this.tone(523.25, 0.09, 'sine', 0.09, 0, 659.25);
-      this.tone(659.25, 0.11, 'sine', 0.09, 0.055, 783.99);
-      this.tone(1046.5, 0.14, 'triangle', 0.06, 0.11);
+    orderDone() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, i) => this.tone(n, 0.18, 'triangle', 0.08, i * 0.055));
     }
-
-    egg() {
-      this.tone(698.46, 0.08, 'sine', 0.08, 0, 880);
-      this.tone(1046.5, 0.12, 'sine', 0.07, 0.06);
-    }
-
-    chicken() {
-      this.tone(920, 0.065, 'triangle', 0.07, 0, 1280);
-      this.tone(1120, 0.08, 'triangle', 0.06, 0.075, 1460);
-    }
-
-    cow() {
-      this.tone(165, 0.28, 'sawtooth', 0.025, 0, 145);
-      this.tone(175, 0.26, 'triangle', 0.055, 0.01, 138);
-    }
-
-    milk() {
-      this.noise(0.12, 1900, 0.045, 0, 'bandpass');
-      this.tone(480, 0.07, 'sine', 0.06, 0.02, 720);
-      this.tone(720, 0.09, 'sine', 0.05, 0.08, 920);
-    }
-
-    heart() {
-      this.tone(587.33, 0.08, 'sine', 0.07, 0);
-      this.tone(783.99, 0.12, 'sine', 0.07, 0.06);
-    }
-
-    coin() {
-      this.tone(987.77, 0.08, 'triangle', 0.07, 0);
-      this.tone(1318.5, 0.12, 'triangle', 0.07, 0.06);
-      this.tone(1568, 0.16, 'sine', 0.06, 0.12);
-    }
-
-    click() {
-      this.tone(620, 0.04, 'triangle', 0.04, 0, 740);
-    }
-
-    error() {
-      this.tone(240, 0.1, 'triangle', 0.07, 0, 180);
-    }
-
-    goal() {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((n, i) => this.tone(n, 0.16, 'triangle', 0.07, i * 0.07));
-    }
-
-    sleep() {
-      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
-      notes.forEach((n, i) => this.tone(n, 0.32, 'sine', 0.055, i * 0.11));
+    levelUp() {
+      [392, 523.25, 659.25, 783.99, 1046.5].forEach((n, i) => this.tone(n, 0.28, 'sine', 0.085, i * 0.08));
     }
   }
 
