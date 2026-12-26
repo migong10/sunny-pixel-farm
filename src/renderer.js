@@ -27,8 +27,13 @@
       this.viewH = cssH / this.scale;
     }
 
+    screenToWorld(clientX, clientY) {
+      return { x: clientX / this.scale + this.camX, y: clientY / this.scale + this.camY };
+    }
+
     screenToTile(clientX, clientY) {
-      return { x: Math.floor((clientX / this.scale + this.camX) / TILE), y: Math.floor((clientY / this.scale + this.camY) / TILE) };
+      const w = this.screenToWorld(clientX, clientY);
+      return { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) };
     }
 
     updateCamera(dt, state, onTitleScreen) {
@@ -147,11 +152,61 @@
           ctx.strokeRect((hx - 1) * TILE, (hy - 1) * TILE, TILE * 3, TILE * 3);
         }
       } else if (!app.onTitleScreen) {
-        const focus = this.hoverTile && this.hoverTile.x >= 0 && this.hoverTile.y >= 0 && this.hoverTile.x < MAP_W && this.hoverTile.y < MAP_H
-          ? this.hoverTile : FG.entities.getFacingTile(state);
-        if (Math.hypot((focus.x + 0.5) * TILE - state.player.x, (focus.y + 0.5) * TILE - state.player.y) < 76) {
-          ctx.strokeStyle = `rgba(255, 245, 190, ${0.55 + Math.sin(this.time * 6) * 0.25})`;
-          ctx.strokeRect(focus.x * TILE + 1, focus.y * TILE + 1, TILE - 2, TILE - 2);
+        // Walk destination ripple ring (gentle tactile feedback!)
+        if (app.walkMarker && app.walkMarker.life > 0) {
+          const prog = 1 - app.walkMarker.life / 0.55;
+          const rx = app.walkMarker.x; const ry = app.walkMarker.y;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, app.walkMarker.life / 0.55);
+          ctx.strokeStyle = '#fff9df';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.ellipse(rx, ry, 3 + prog * 9, 2 + prog * 5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        // Single unified locked target highlight (matches context button 100%!)
+        const lt = app.lockedTarget;
+        if (lt?.highlight) {
+          const h = lt.highlight;
+          const colorMap = {
+            green: '#95f58a',
+            gold: '#ffe169',
+            blue: '#7ad7ff',
+            coral: '#ff8f7a',
+          };
+          const col = colorMap[h.color] || '#fff5be';
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([3, 2]);
+          ctx.lineDashOffset = -this.time * 10;
+          if (h.shape === 'entity') {
+            ctx.beginPath();
+            ctx.ellipse(Math.round(h.x), Math.round(h.y - 3), h.rx, Math.max(5, h.ry * 0.45), 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Tiny downward pointer icon above locked entity
+            const ty = Math.round(h.y - h.ry - 6 + Math.sin(this.time * 6) * 1.5);
+            ctx.fillStyle = col;
+            ctx.fillRect(Math.round(h.x - 1), ty, 3, 2);
+            ctx.fillRect(Math.round(h.x), ty + 2, 1, 2);
+          } else {
+            const hx = h.tx * TILE + 1;
+            const hy = h.ty * TILE + 1;
+            const hw = (h.w || 1) * TILE - 2;
+            const hh = (h.h || 1) * TILE - 2;
+            ctx.strokeRect(hx, hy, hw, hh);
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.14;
+            ctx.fillRect(hx, hy, hw, hh);
+            ctx.globalAlpha = 1;
+            ctx.setLineDash([]);
+            // Consume-item coral badge dot at top-right corner
+            if (lt.consumes) {
+              ctx.fillStyle = '#ff6b57';
+              ctx.fillRect(hx + hw - 4, hy + 1, 3, 3);
+            }
+          }
+          ctx.restore();
         }
       }
 

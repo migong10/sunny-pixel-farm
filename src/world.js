@@ -227,8 +227,10 @@
       preferNormal: true,
       lastSavedAt: Date.now(),
       virtualJoystick: false,
+      leftClickAutoTool: false,
       upgrades: { coopLevel: 1, barnLevel: 1 },
-      selectedSlot: 0,
+      selectedSlot: -1,
+      lastToolSlot: 0,
       activeSeed: 'radish',
       seeds: { radish: 5, wheat: 3, carrot: 2, tomato: 0, strawberry: 1, sunflower: 0 },
       sprinklerInventory: 0,
@@ -1028,7 +1030,9 @@
 
     state.player.x = (BUILDINGS.house.doorX + 0.5) * TILE;
     state.player.y = (BUILDINGS.house.doorY + 0.8) * TILE;
-    state.player.dir = 0; state.player.path = []; state.player.pendingClick = null;
+    state.player.dir = 0; state.player.path = []; state.player.pendingClick = null; state.player.pendingIntent = null;
+    if (state.selectedSlot >= 0) state.lastToolSlot = state.selectedSlot;
+    state.selectedSlot = -1; // Default empty hand every morning!
 
     checkStoryProgress(state, ui);
 
@@ -1066,6 +1070,11 @@
     p.prologueDone = p.prologueDone !== undefined ? p.prologueDone : true;
     p.endingChoice = p.endingChoice || null;
     p.virtualJoystick = !!p.virtualJoystick;
+    p.leftClickAutoTool = !!p.leftClickAutoTool;
+    if (typeof p.lastToolSlot !== 'number' || p.lastToolSlot < 0 || p.lastToolSlot > 8) {
+      p.lastToolSlot = typeof p.selectedSlot === 'number' && p.selectedSlot >= 0 && p.selectedSlot <= 8 ? p.selectedSlot : 0;
+    }
+    if (typeof p.selectedSlot !== 'number' || p.selectedSlot < -1 || p.selectedSlot > 8) p.selectedSlot = -1;
     p.windmillProject = p.windmillProject || { vinesCleared: !!p.chaptersDone?.ch1, bladesFixed: !!p.chaptersDone?.ch2, mountedPages: [...(p.windPages || [])] };
     p.coopTroughFilled = !!p.coopTroughFilled;
     p.barnTroughFilled = !!p.barnTroughFilled;
@@ -1094,6 +1103,8 @@
       }
     }
     p.player.path = [];
+    p.player.pendingClick = null;
+    p.player.pendingIntent = null;
     for (const a of (p.animals || [])) a.path = [];
     return p;
   }

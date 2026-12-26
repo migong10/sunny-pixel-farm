@@ -44,11 +44,25 @@
       this.$('btn-story-next').addEventListener('click', () => this.advanceDialogue());
       this.$('btn-hide-onboarding').addEventListener('click', () => { this.hideOnboarding = true; this.$('onboarding-card').hidden = true; });
 
-      // Big mobile touch action button!
-      this.$('touch-action-btn').addEventListener('click', () => {
+      // Standalone Hand / Walk Mode toggle button (remember last tool!)
+      this.$('btn-hand-mode').addEventListener('click', () => {
         FG.audio.ensure();
-        FG.entities.executeAction(this.app.state, this.app.particles, this);
+        FG.audio.click();
+        this.toggleHandMode();
       });
+
+      // Big mobile touch action button with hold-to-repeat for farm chores!
+      const actBtn = this.$('touch-action-btn');
+      const stopBtnHold = () => this.app.stopHoldAction();
+      actBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        FG.audio.ensure();
+        actBtn.setPointerCapture?.(e.pointerId);
+        this.app.startHoldAction('button');
+      });
+      actBtn.addEventListener('pointerup', stopBtnHold);
+      actBtn.addEventListener('pointercancel', stopBtnHold);
+      actBtn.addEventListener('pointerleave', stopBtnHold);
 
       // Hotbar scroll arrows for 360px portrait screens
       this.$('hotbar-prev').addEventListener('click', () => { this.$('hud-hotbar').scrollLeft -= 160; });
@@ -173,6 +187,7 @@
     showHud(visible) {
       this.$('hud-top').hidden = !visible;
       this.$('hotbar-wrap').hidden = !visible;
+      this.$('action-dock').hidden = !visible;
       this.$('virtual-joystick').hidden = !visible || !this.app.state?.virtualJoystick;
       if (visible) this.refreshHud(true);
     }
@@ -316,6 +331,13 @@
         ob.hidden = true;
       }
 
+      // Standalone Hand Mode circular button state
+      const handBtn = this.$('btn-hand-mode');
+      const isHand = s.selectedSlot === -1;
+      handBtn.classList.toggle('active', isHand);
+      this.$('hand-mode-label').textContent = isHand ? '空手' : '收手';
+      this.$('action-dock').hidden = this.app.onTitleScreen || this.hasOpenDialog() || this.app.layoutMode;
+
       // Hotbar diff update
       const slots = FG.entities.getHotbarSlots(s);
       const sig = `${s.selectedSlot}|${slots.map((x) => `${x.id}:${x.name}:${x.count ?? ''}`).join(',')}`;
@@ -335,13 +357,28 @@
             FG.audio.click();
             const idx = Number(btn.getAttribute('data-slot'));
             if (idx === 3 && s.selectedSlot === 3) this.cycleSeed();
-            else s.selectedSlot = idx;
+            else { s.selectedSlot = idx; s.lastToolSlot = idx; }
             this.refreshHud(true);
           });
         });
       }
 
       if (this.$('modal-craft').open) this.updateCraftTimerInPlace();
+    }
+
+    toggleHandMode() {
+      const s = this.app.state;
+      if (s.selectedSlot >= 0) {
+        s.lastToolSlot = s.selectedSlot;
+        s.selectedSlot = -1;
+        this.toast('已切为空手散步模式');
+      } else {
+        const back = typeof s.lastToolSlot === 'number' && s.lastToolSlot >= 0 && s.lastToolSlot <= 8 ? s.lastToolSlot : 0;
+        s.selectedSlot = back;
+        const nm = FG.entities.getHotbarSlots(s)[back]?.name || '工具';
+        this.toast(`已切回「${nm}」`);
+      }
+      this.refreshHud(true);
     }
 
     autoSelectNextSeed() {
@@ -370,13 +407,25 @@
       const touchBtn = this.$('touch-action-btn');
       const show = !!act && !this.hasOpenDialog() && !this.app.onTitleScreen && !this.app.layoutMode;
       if (!show) {
-        el.hidden = true;
-        touchBtn.hidden = true;
-      } else {
+        if (this._lastTouchBtnSig !== 'hidden') {
+          this._lastTouchBtnSig = 'hidden';
+          el.hidden = true;
+          touchBtn.hidden = true;
+        }
+        return;
+      }
+      const keyHint = act.consumes ? '[空格/E/右键 · 消耗]' : '[空格/E/右键]';
+      const labelTxt = `${keyHint} ${act.label}`;
+      const btnTxt = act.shortBtn || act.label.slice(0, 6);
+      const col = act.highlight?.color || 'coral';
+      const sig = `${labelTxt}|${btnTxt}|${col}`;
+      if (sig !== this._lastTouchBtnSig) {
+        this._lastTouchBtnSig = sig;
         el.hidden = false;
-        el.textContent = `[空格/左键] ${act.label}`;
+        el.textContent = labelTxt;
         touchBtn.hidden = false;
-        touchBtn.textContent = act.shortBtn || act.label.split(' ')[0].slice(0, 6);
+        touchBtn.textContent = btnTxt;
+        touchBtn.className = `touch-action-btn tone-${col}`;
       }
     }
 
@@ -788,8 +837,10 @@
     toggleLayoutMode(force) {
       const next = force !== undefined ? force : !this.app.layoutMode;
       this.app.layoutMode = next;
+      this.app.stopHoldAction();
       this.$('layout-bar').hidden = !next;
       this.$('hotbar-wrap').hidden = next;
+      this.$('action-dock').hidden = next;
       if (next) {
         this.app.layoutTool = 'pickup';
         this.renderLayoutBar();
@@ -1262,6 +1313,10 @@
             <button type="button" class="wood-btn small-btn ${s.virtualJoystick ? 'primary-btn' : ''}" id="btn-toggle-joy">${s.virtualJoystick ? '已开启' : '已关闭'}</button>
           </div>
           <div class="settings-row">
+            <div><strong>左键自动用工具（桌面端）</strong><div class="item-desc">默认关闭以防路过误割草/误翻地；右键/空格/E 随时可执行工具。</div></div>
+            <button type="button" class="wood-btn small-btn ${s.leftClickAutoTool ? 'primary-btn' : ''}" id="btn-toggle-left-tool">${s.leftClickAutoTool ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="settings-row">
             <div><strong>麦芽的城市职业</strong><div class="item-desc">${CAREERS[s.career]?.name || '设计师'} — ${CAREERS[s.career]?.autumnAction || ''}</div></div>
           </div>
           <div class="settings-row">
@@ -1278,6 +1333,7 @@
           </div>
         `;
         this.$('btn-toggle-joy')?.addEventListener('click', () => { s.virtualJoystick = !s.virtualJoystick; FG.world.saveGame(s); this.renderJournal(); this.refreshHud(); });
+        this.$('btn-toggle-left-tool')?.addEventListener('click', () => { s.leftClickAutoTool = !s.leftClickAutoTool; FG.world.saveGame(s); this.renderJournal(); });
         this.$('btn-save-now')?.addEventListener('click', () => { FG.world.saveGame(s); FG.audio.click(); this.toast('已保存双份本地存档！'); });
         this.$('btn-export-code')?.addEventListener('click', () => {
           const code = FG.world.exportSaveCode(s);

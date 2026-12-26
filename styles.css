@@ -1080,11 +1080,49 @@ dialog.game-dialog::backdrop {
   flex-shrink: 0;
 }
 
-/* Big Touch Context Action Button (bottom-right) */
-.touch-action-btn {
+/* Action Dock: Standalone Hand Mode Button + Big Context Action Button */
+.action-dock {
   position: absolute;
-  right: 12px;
-  bottom: 92px;
+  right: 14px;
+  bottom: 94px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 22;
+}
+.action-dock[hidden] { display: none !important; }
+
+.hand-mode-btn {
+  appearance: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid var(--wood-dark);
+  background: linear-gradient(180deg, #fff9ec 0%, #ead3ac 100%);
+  color: var(--wood-dark);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--wood-dark), 0 8px 18px rgba(40,26,20,0.24);
+  font-family: inherit;
+  flex-shrink: 0;
+  transition: transform 0.08s ease;
+}
+.hand-mode-btn.active {
+  background: linear-gradient(180deg, #c9f7be 0%, #7ad470 100%);
+  border-color: #2f6c27;
+  color: #1f4f1a;
+  box-shadow: 0 0 0 2px #fffdf5, 0 4px 0 #2f6c27, 0 8px 18px rgba(40,26,20,0.28);
+}
+.hand-mode-btn:active { transform: translateY(3px); }
+.hand-emoji { font-size: 18px; line-height: 1; }
+.hand-mode-label { font-size: 9px; font-weight: 900; line-height: 1; }
+
+.touch-action-btn {
+  position: static;
   min-width: 108px;
   min-height: 52px;
   padding: 10px 16px;
@@ -1097,9 +1135,14 @@ dialog.game-dialog::backdrop {
   font-weight: 900;
   box-shadow: 0 5px 0 var(--wood-dark), 0 10px 20px rgba(40,26,20,0.3);
   cursor: pointer;
-  z-index: 22;
+  touch-action: none;
+  white-space: nowrap;
 }
-.touch-action-btn[hidden] { display: none; }
+.touch-action-btn.tone-green { background: linear-gradient(180deg, #86db76 0%, #4fa845 100%); }
+.touch-action-btn.tone-gold { background: linear-gradient(180deg, #ffe078 0%, #e09a2b 100%); color: #432b24; }
+.touch-action-btn.tone-blue { background: linear-gradient(180deg, #7bd0f5 0%, #3d98c9 100%); }
+.touch-action-btn.tone-coral { background: linear-gradient(180deg, #ff9680 0%, var(--coral) 100%); }
+.touch-action-btn[hidden] { display: none !important; }
 .touch-action-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--wood-dark); }
 
 /* Virtual Joystick */
@@ -1212,8 +1255,10 @@ dialog.game-dialog::backdrop {
   .slot-name { font-size: 9px; }
   .context-hint { display: none !important; }
   .onboarding-card { top: 54px; left: 6px; width: 184px; font-size: 11px; }
-  .touch-action-btn { bottom: 102px; right: 10px; }
-  .virtual-joystick { bottom: 102px; left: 10px; width: 88px; height: 88px; }
+  .action-dock { bottom: 98px; right: 8px; gap: 6px; }
+  .hand-mode-btn { width: 46px; height: 46px; }
+  .touch-action-btn { min-width: 96px; min-height: 46px; padding: 8px 12px; font-size: 13px; }
+  .virtual-joystick { bottom: 98px; left: 8px; width: 88px; height: 88px; }
   .joystick-knob { left: 24px; top: 24px; }
 }
 

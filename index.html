@@ -125,8 +125,14 @@
       <div id="joystick-knob" class="joystick-knob"></div>
     </div>
 
-    <!-- Big Touch Context Action Button (bottom-right thumb reachable!) -->
-    <button id="touch-action-btn" class="touch-action-btn" type="button" hidden>互动</button>
+    <!-- Standalone Hand/Walk Mode Button + Big Touch Context Action Button -->
+    <div id="action-dock" class="action-dock" hidden>
+      <button id="btn-hand-mode" class="hand-mode-btn active" type="button" aria-label="切换空手散步模式" title="空手散步 / 切换回上次工具">
+        <span class="hand-emoji">✋</span>
+        <span id="hand-mode-label" class="hand-mode-label">空手</span>
+      </button>
+      <button id="touch-action-btn" class="touch-action-btn" type="button" hidden>互动</button>
+    </div>
 
     <div id="context-hint" class="context-hint" hidden></div>
     <div id="toast-container" class="toast-container" aria-live="polite"></div>

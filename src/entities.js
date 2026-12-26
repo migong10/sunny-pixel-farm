@@ -147,207 +147,331 @@
     return state.decorState[k];
   }
 
-  function getLandmarkAt(state, tx, ty) {
+  function getLandmarkAt(state, tx, ty, strictCreek = true) {
     const mb = BUILDINGS.mailbox;
-    if (tx === mb.x && ty === mb.y) return { type: 'mailbox' };
+    if (tx === mb.x && ty === mb.y) return { type: 'mailbox', rect: mb };
     const sb = BUILDINGS.storageBox;
-    if (tx === sb.x && ty === sb.y) return { type: 'storageBox' };
+    if (tx === sb.x && ty === sb.y) return { type: 'storageBox', rect: sb };
     const ct = BUILDINGS.coopTrough;
-    if (tx === ct.x && ty === ct.y) return { type: 'coopTrough' };
+    if (tx === ct.x && ty === ct.y) return { type: 'coopTrough', rect: ct };
     const bt = BUILDINGS.barnTrough;
-    if (tx === bt.x && ty === bt.y) return { type: 'barnTrough' };
+    if (tx === bt.x && ty === bt.y) return { type: 'barnTrough', rect: bt };
     const h = BUILDINGS.house;
-    if (tx >= h.x + 1 && tx <= h.x + 4 && ty >= h.y + 3 && ty <= h.y + 4) return { type: 'house' };
+    if (tx >= h.x && tx < h.x + h.w && ty >= h.y && ty < h.y + h.h + 1) return { type: 'house', rect: { x: h.doorX, y: h.doorY, w: 1, h: 1 } };
     const ob = BUILDINGS.orderBoard;
-    if (tx >= ob.x && tx < ob.x + ob.w && ty >= ob.y && ty <= ob.y + 1) return { type: 'orders' };
+    if (tx >= ob.x && tx < ob.x + ob.w && ty >= ob.y && ty <= ob.y + 1) return { type: 'orders', rect: ob };
     const wm = BUILDINGS.windmill;
-    if (tx >= wm.x + 1 && tx < wm.x + wm.w - 1 && ty >= wm.y && ty < wm.y + wm.h) return { type: 'windmill' };
+    if (tx >= wm.x && tx < wm.x + wm.w && ty >= wm.y && ty < wm.y + wm.h) return { type: 'windmill', rect: wm };
     const bell = BUILDINGS.bell;
-    if (tx === bell.x && ty === bell.y) return { type: 'bell' };
+    if (tx === bell.x && ty === bell.y) return { type: 'bell', rect: bell };
     const inc = BUILDINGS.incubator;
-    if (tx === inc.x && ty === inc.y) return { type: 'incubator' };
+    if (tx === inc.x && ty === inc.y) return { type: 'incubator', rect: inc };
     const eb = BUILDINGS.eggBasket;
-    if (tx === eb.x && ty === eb.y) return { type: 'eggBasket' };
+    if (tx === eb.x && ty === eb.y) return { type: 'eggBasket', rect: eb };
     const cn = BUILDINGS.calfNest;
-    if (tx >= cn.x && tx < cn.x + cn.w && ty === cn.y) return { type: 'calfNest' };
+    if (tx >= cn.x && tx < cn.x + cn.w && ty === cn.y) return { type: 'calfNest', rect: cn };
     const sh = BUILDINGS.shop;
-    if (tx >= sh.x && tx < sh.x + sh.w && ty >= sh.y && ty < sh.y + sh.h + 1) return { type: 'shop' };
+    if (tx >= sh.x && tx < sh.x + sh.w && ty >= sh.y && ty < sh.y + sh.h + 1) return { type: 'shop', rect: sh };
     if (FG.world.isMarketDay(state)) {
       const mc = BUILDINGS.marketCart;
-      if (tx >= mc.x && tx < mc.x + mc.w && ty >= mc.y && ty <= mc.y + mc.h) return { type: 'market' };
+      if (tx >= mc.x && tx < mc.x + mc.w && ty >= mc.y && ty <= mc.y + mc.h) return { type: 'market', rect: mc };
     }
     for (const st of Object.values(STATIONS)) {
-      if (tx === st.x && ty === st.y) return { type: 'station', stationId: st.id };
+      if (tx === st.x && ty === st.y) return { type: 'station', stationId: st.id, rect: { x: st.x, y: st.y, w: 1, h: 1 } };
     }
-    // Creek fishing bubbles!
-    const ck = state.creekSpots.find((s) => !s.caught && Math.abs(s.x - tx) <= 1 && Math.abs(s.y - ty) <= 1);
-    if (ck) return { type: 'creek', spot: ck };
+    // Creek fishing bubbles — exact tile match (no sloppy grab!)
+    const ck = state.creekSpots.find((s) => !s.caught && (strictCreek ? (s.x === tx && s.y === ty) : (Math.abs(s.x - tx) <= 1 && Math.abs(s.y - ty) <= 1)));
+    if (ck) return { type: 'creek', spot: ck, rect: { x: ck.x, y: ck.y, w: 1, h: 1 } };
     return null;
   }
 
-  function findNearbyEntity(state, px, py, radius = 26) {
-    // Embodied NPCs (suzuran, oak, captain)
+  function findEntityAtPoint(state, wx, wy) {
+    // Exact visual hitbox check (NO sloppy radius grab!)
     for (const npcId of ['suzuran', 'oak', 'captain']) {
       const npc = state.npcs?.[npcId];
       if (!npc) continue;
-      const d = Math.hypot(npc.x - px, npc.y - py);
-      if (d < radius + 6) return { type: 'npc', id: npcId, obj: npc, dist: d };
+      const isCat = npcId === 'captain';
+      const hw = isCat ? 8 : 9;
+      const hTop = isCat ? 18 : 26;
+      if (Math.abs(wx - npc.x) <= hw && wy >= npc.y - hTop && wy <= npc.y + 4) {
+        return { type: 'npc', id: npcId, obj: npc };
+      }
     }
     for (const item of state.groundItems) {
-      const d = Math.hypot(item.x - px, item.y - py);
-      if (d < radius) return { type: 'ground', obj: item, dist: d };
+      if (Math.hypot(wx - item.x, wy - (item.y - 5)) <= 9) {
+        return { type: 'ground', obj: item };
+      }
     }
-    let best = null; let bestDist = radius + 8;
     for (const a of state.animals) {
-      const r = a.kind === 'cow' ? radius + 12 : radius + 4;
-      const d = Math.hypot(a.x - px, a.y - py);
-      if (d < r && d < bestDist) { bestDist = d; best = a; }
+      const isCow = a.kind === 'cow';
+      const hw = isCow ? 12 : 8;
+      const hTop = isCow ? 20 : 14;
+      if (Math.abs(wx - a.x) <= hw && wy >= a.y - hTop && wy <= a.y + 4) {
+        return { type: 'animal', obj: a };
+      }
     }
-    if (best) return { type: 'animal', obj: best, dist: bestDist };
     return null;
   }
 
-  function getContextAction(state, particles, tx, ty) {
-    const px = tx !== undefined ? (tx + 0.5) * TILE : state.player.x;
-    const py = ty !== undefined ? (ty + 0.5) * TILE : state.player.y;
-    const pDist = (x, y) => Math.hypot(x - state.player.x, y - state.player.y);
+  function findEntityInTile(state, tx, ty, strictUnderfoot = false) {
+    const cx = (tx + 0.5) * TILE;
+    const cy = (ty + 0.5) * TILE;
+    const r = strictUnderfoot ? 11 : 10;
+    for (const npcId of ['suzuran', 'oak', 'captain']) {
+      const npc = state.npcs?.[npcId];
+      if (!npc) continue;
+      if (Math.hypot(npc.x - cx, npc.y - cy) <= r + 4) return { type: 'npc', id: npcId, obj: npc };
+    }
+    for (const item of state.groundItems) {
+      if (Math.hypot(item.x - cx, item.y - cy) <= r) return { type: 'ground', obj: item };
+    }
+    for (const a of state.animals) {
+      const rad = a.kind === 'cow' ? r + 4 : r;
+      if (Math.hypot(a.x - cx, a.y - cy) <= rad) return { type: 'animal', obj: a };
+    }
+    return null;
+  }
 
-    // Priority 1: Direct landmarks (so sleeping chicks near incubator NEVER steal Space/click!)
-    const look = tx !== undefined ? { x: tx, y: ty } : getFacingTile(state);
-    const slot = getHotbarSlots(state)[state.selectedSlot];
-    const lm = getLandmarkAt(state, look.x, look.y) || getLandmarkAt(state, Math.floor(state.player.x / TILE), Math.floor(state.player.y / TILE) - 1);
+  function classifyCanvasClick(state, wx, wy, tx, ty) {
+    // 1. Exact entity hitbox takes highest precision
+    const ent = findEntityAtPoint(state, wx, wy);
+    if (ent) {
+      if (ent.type === 'npc') {
+        return { autoAct: true, type: 'npc', npcId: ent.id, tx: Math.floor(ent.obj.x / TILE), ty: Math.floor(ent.obj.y / TILE) };
+      }
+      if (ent.type === 'ground') {
+        return { autoAct: true, type: 'ground', groundUid: ent.obj.uid, tx: Math.floor(ent.obj.x / TILE), ty: Math.floor(ent.obj.y / TILE) };
+      }
+      return { autoAct: false, type: 'animal', tx: Math.floor(ent.obj.x / TILE), ty: Math.floor(ent.obj.y / TILE) };
+    }
+
+    // 2. Exact building / landmark tile
+    const lm = getLandmarkAt(state, tx, ty, true);
     if (lm) {
+      const confirmOnly = lm.type === 'bell' || lm.type === 'coopTrough' || lm.type === 'barnTrough' || lm.type === 'incubator' || lm.type === 'calfNest';
+      return { autoAct: !confirmOnly, type: confirmOnly ? 'landmark_confirm' : 'landmark', lmType: lm.type, tx, ty, spot: lm.spot, stationId: lm.stationId };
+    }
+
+    // 3. Exact mature crop tile
+    const t = state.tiles[ty]?.[tx];
+    if (t?.crop && t.crop.days >= CROPS[t.crop.id].growDays) {
+      return { autoAct: true, type: 'harvest', tx, ty };
+    }
+
+    // 4. Everything else (wildGrass, soil, immature crop, sprinkler, decor, empty grass) = PURE WALK!
+    return { autoAct: false, type: 'walk', tx, ty };
+  }
+
+  function tileHighlight(tx, ty, color = 'green', w = 1, h = 1) {
+    return { shape: 'tile', tx, ty, w, h, color };
+  }
+
+  function entityHighlight(obj, color = 'green', isCow = false) {
+    return { shape: 'entity', x: obj.x, y: obj.y, rx: isCow ? 13 : 9, ry: isCow ? 18 : 14, color };
+  }
+
+  function buildActionForTile(state, tx, ty, explicitEntity = null) {
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return null;
+    const slotIdx = state.selectedSlot; // -1 = empty hand!
+    const slots = getHotbarSlots(state);
+    const slot = slotIdx >= 0 ? slots[slotIdx] : null;
+
+    // Priority 1: Exact Landmark
+    const lm = getLandmarkAt(state, tx, ty, true);
+    if (lm) {
+      const r = lm.rect || { x: tx, y: ty, w: 1, h: 1 };
       if (lm.type === 'mailbox') {
-        return { label: state.hasUnreadMail ? '门前信箱 · 有新来信！' : '门前信箱 · 查看消息', shortBtn: '信箱', kind: 'mailbox' };
+        return { kind: 'mailbox', label: state.hasUnreadMail ? '打开信箱（有新信）' : '打开信箱', shortBtn: '信箱', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
       }
-      if (lm.type === 'storageBox') return { label: '耕作区木箱 · 储物整理', shortBtn: '木箱', kind: 'storageBox' };
-      if (lm.type === 'coopTrough') {
-        return state.coopTroughFilled
-          ? { label: '鸡舍食槽 · 今天已添满金黄干草', shortBtn: '已满', kind: 'trough_full' }
-          : { label: '鸡舍食槽 · 填入干草喂饱鸡群', shortBtn: '添草', kind: 'coopTrough' };
-      }
-      if (lm.type === 'barnTrough') {
-        return state.barnTroughFilled
-          ? { label: '牛棚食槽 · 今天已添满金黄干草', shortBtn: '已满', kind: 'trough_full' }
-          : { label: '牛棚食槽 · 填入干草喂饱牛群', shortBtn: '添草', kind: 'barnTrough' };
-      }
-      if (lm.type === 'house') return { label: '农舍 · 进屋休息/用餐/书桌', shortBtn: '进屋', kind: 'house' };
-      if (lm.type === 'orders') return { label: '今日小食订单 · 即时交付', shortBtn: '订单', kind: 'orders' };
+      if (lm.type === 'storageBox') return { kind: 'storageBox', label: '打开储物木箱', shortBtn: '木箱', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+      if (lm.type === 'house') return { kind: 'house', label: '进入农舍', shortBtn: '进屋', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+      if (lm.type === 'orders') return { kind: 'orders', label: '查看今日订单', shortBtn: '订单', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
       if (lm.type === 'windmill') {
         const wp = state.windmillProject || {};
         if (!wp.vinesCleared && slot?.id === 'scythe') {
-          return { label: '用镰刀清理风车底座藤蔓', shortBtn: '清藤', kind: 'windmill_clear' };
+          return { kind: 'windmill_clear', label: '清理风车藤蔓', shortBtn: '清藤', consumes: true, highlight: tileHighlight(r.x, r.y, 'coral', r.w, r.h) };
         }
-        return { label: `晴风大风车 · 修复进度 (${(wp.mountedPages || []).length}/7 盏)`, shortBtn: '风车', kind: 'windmill' };
+        return { kind: 'windmill', label: `查看风车 (${(wp.mountedPages || []).length}/7 盏)`, shortBtn: '风车', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
       }
-      if (lm.type === 'bell') return { label: '摇牧场铜铃 · 召唤小鸡小牛！', shortBtn: '摇铃', kind: 'bell' };
-      if (lm.type === 'shop') return { label: '晴风小卖部', shortBtn: '小卖部', kind: 'shop' };
-      if (lm.type === 'market') return { label: '团长周末集市 · 摆摊开张！', shortBtn: '集市', kind: 'market' };
-      if (lm.type === 'creek') return { label: lm.spot.isBottle ? '捞起小溪漂流瓶！' : '在小溪垂钓冒泡光鱼', shortBtn: lm.spot.isBottle ? '捞瓶' : '钓鱼', kind: 'creek', spot: lm.spot };
+      if (lm.type === 'bell') return { kind: 'bell', label: '摇牧场铜铃', shortBtn: '摇铃', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+      if (lm.type === 'shop') return { kind: 'shop', label: '打开小卖部', shortBtn: '小卖部', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+      if (lm.type === 'market') return { kind: 'market', label: '打开集市摊', shortBtn: '集市', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
       if (lm.type === 'eggBasket') {
-        const cnt = state.eggBasket.reduce((s, r) => s + r.count, 0);
-        return { label: cnt > 0 ? `清晨拾蛋篮 · 一键领取 ${cnt} 份产出` : '清晨拾蛋篮（空）', shortBtn: '拾蛋', kind: 'eggBasket' };
+        const cnt = state.eggBasket.reduce((s, row) => s + row.count, 0);
+        return { kind: 'eggBasket', label: cnt > 0 ? `收取拾蛋篮 (${cnt}份)` : '查看拾蛋篮（空）', shortBtn: '拾蛋', consumes: false, highlight: tileHighlight(r.x, r.y, 'green', r.w, r.h) };
+      }
+      if (lm.type === 'coopTrough') {
+        return state.coopTroughFilled
+          ? { kind: 'trough_full', label: '鸡舍食槽已满', shortBtn: '已满', consumes: false, highlight: tileHighlight(r.x, r.y, 'green', r.w, r.h) }
+          : { kind: 'coopTrough', label: `填干草喂鸡群 (剩${state.hay})`, shortBtn: `添草(${state.hay})`, consumes: true, highlight: tileHighlight(r.x, r.y, 'coral', r.w, r.h) };
+      }
+      if (lm.type === 'barnTrough') {
+        return state.barnTroughFilled
+          ? { kind: 'trough_full', label: '牛棚食槽已满', shortBtn: '已满', consumes: false, highlight: tileHighlight(r.x, r.y, 'green', r.w, r.h) }
+          : { kind: 'barnTrough', label: `填干草喂牛群 (剩${state.hay})`, shortBtn: `添草(${state.hay})`, consumes: true, highlight: tileHighlight(r.x, r.y, 'coral', r.w, r.h) };
       }
       if (lm.type === 'incubator') {
-        if (state.incubator.active) return { label: `暖暖孵化窝 · 还有 ${state.incubator.daysLeft} 天破壳`, shortBtn: '孵化', kind: 'incubator_info' };
-        return { label: '暖暖孵化窝 · 放1颗鸡蛋免费孵小鸡', shortBtn: '孵蛋', kind: 'incubator_put' };
+        if (state.incubator.active) return { kind: 'incubator_info', label: `查看孵化窝 (${state.incubator.daysLeft}天)`, shortBtn: '孵化', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+        const eggCnt = FG.world.getBagCount(state, 'egg', true);
+        return { kind: 'incubator_put', label: `放鸡蛋孵鸡 (剩${eggCnt})`, shortBtn: `孵蛋(${eggCnt})`, consumes: true, highlight: tileHighlight(r.x, r.y, 'coral', r.w, r.h) };
       }
       if (lm.type === 'calfNest') {
-        if (!state.chaptersDone.ch2) return { label: '小牛暖草窝（第二章解锁）', shortBtn: '牛窝', kind: 'calfNest_locked' };
-        if (state.calfNest.active) return { label: `小牛暖草窝 · 还有 ${state.calfNest.daysLeft} 天诞生小牛犊`, shortBtn: '牛窝', kind: 'calfNest_info' };
-        return { label: '小牛暖草窝 · 放1块小饼干免费生小牛犊', shortBtn: '孕育', kind: 'calfNest_put' };
+        if (!state.chaptersDone.ch2) return { kind: 'calfNest_locked', label: '查看牛暖草窝（未解锁）', shortBtn: '牛窝', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+        if (state.calfNest.active) return { kind: 'calfNest_info', label: `查看牛暖草窝 (${state.calfNest.daysLeft}天)`, shortBtn: '牛窝', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+        const ckCnt = FG.world.getExactBagCount(state, 'happy_cookie');
+        return { kind: 'calfNest_put', label: `放小饼干孕育 (剩${ckCnt})`, shortBtn: `孕育(${ckCnt})`, consumes: true, highlight: tileHighlight(r.x, r.y, 'coral', r.w, r.h) };
       }
       if (lm.type === 'station') {
         const st = state.stations[lm.stationId];
         const stDef = STATIONS[lm.stationId];
-        if (st.ready) return { label: `收获 ${ITEMS[st.ready.itemId].name}${FG.CONST.QUALITY_LABEL[st.ready.quality || 0]} ×${st.ready.count}`, shortBtn: '收获', kind: 'station_collect', stationId: lm.stationId };
-        if (st.recipeId) {
-          const qn = st.queue?.length || 0;
-          return { label: `${stDef.name}制作中… ${Math.ceil(st.duration - st.elapsed)}s (排队${qn}/2)`, shortBtn: '工坊', kind: 'station_open', stationId: lm.stationId };
-        }
-        return { label: `打开 ${stDef.name}`, shortBtn: '工坊', kind: 'station_open', stationId: lm.stationId };
+        if (st.ready) return { kind: 'station_collect', stationId: lm.stationId, label: `收取${ITEMS[st.ready.itemId].name}`, shortBtn: '收取', consumes: false, highlight: tileHighlight(r.x, r.y, 'green', r.w, r.h) };
+        return { kind: 'station_open', stationId: lm.stationId, label: `打开${stDef.name}`, shortBtn: '工坊', consumes: false, highlight: tileHighlight(r.x, r.y, 'gold', r.w, r.h) };
+      }
+      if (lm.type === 'creek') {
+        return { kind: 'creek', spot: lm.spot, label: lm.spot.isBottle ? '捞起漂流瓶' : '小溪垂钓', shortBtn: lm.spot.isBottle ? '捞瓶' : '钓鱼', consumes: false, highlight: tileHighlight(r.x, r.y, 'blue', r.w, r.h) };
       }
     }
 
-    // Priority 2: Sprinkler pickup/hover
-    const spr = state.sprinklers.find((s) => s.x === look.x && s.y === look.y);
-    if (spr && slot?.id === 'hoe') {
-      return { label: '收回竹筒洒水器到背包', shortBtn: '收回', kind: 'pickup_sprinkler', spr };
-    }
-
-    // Priority 3: NPCs, Ground items & Animals
-    const near = findNearbyEntity(state, px, py, 24) || findNearbyEntity(state, state.player.x, state.player.y, 28);
-    if (near && pDist(near.obj.x, near.obj.y) < 48) {
-      if (near.type === 'npc') {
-        const name = FG.CONST.CHARACTERS[near.id]?.name || near.id;
-        return { label: `与「${name}」聊天`, shortBtn: `聊天`, kind: 'npc', npcId: near.id };
+    // Priority 2: Explicit Entity / Entity strictly inside this tile
+    const ent = explicitEntity || findEntityInTile(state, tx, ty, false);
+    if (ent) {
+      if (ent.type === 'npc') {
+        const name = FG.CONST.CHARACTERS[ent.id]?.name || ent.id;
+        return { kind: 'npc', npcId: ent.id, obj: ent.obj, label: `与${name}聊天`, shortBtn: `聊${name}`, consumes: false, highlight: entityHighlight(ent.obj, 'gold', false) };
       }
-      if (near.type === 'ground') {
-        const names = { egg: '捡起新鲜鸡蛋', golden_egg: '捡起金蛋！', fertilizer: '拾取有机肥' };
-        return { label: names[near.obj.kind] || '拾取', shortBtn: '拾取', kind: 'pickup', obj: near.obj };
+      if (ent.type === 'ground') {
+        const names = { egg: '捡起鸡蛋', golden_egg: '捡起金蛋', fertilizer: '拾取有机肥' };
+        return { kind: 'pickup', obj: ent.obj, label: names[ent.obj.kind] || '拾取物品', shortBtn: '拾取', consumes: false, repeatable: true, highlight: entityHighlight(ent.obj, 'green', false) };
       }
-      if (near.type === 'animal') {
-        const a = near.obj;
-        if (a.kind === 'cow' && a.productReady) return { label: `给「${a.name}」挤牛奶`, kind: 'milk', obj: a };
-        if (slot?.kind === 'cookie' && FG.world.getExactBagCount(state, 'happy_cookie') > 0) {
-          return { label: `喂「${a.name}」心情小饼干`, kind: 'feed_cookie', obj: a };
+      if (ent.type === 'animal') {
+        const a = ent.obj;
+        const isCow = a.kind === 'cow';
+        // Feeding requires EXPLICIT tool selection! Never auto-consume!
+        if (slot?.kind === 'cookie') {
+          const ckCnt = FG.world.getExactBagCount(state, 'happy_cookie');
+          return ckCnt > 0
+            ? { kind: 'feed_cookie', obj: a, label: `喂小饼干 (剩${ckCnt})`, shortBtn: `喂饼(${ckCnt})`, consumes: true, highlight: entityHighlight(a, 'coral', isCow) }
+            : { kind: 'no_cookie', obj: a, label: '小饼干已用完', shortBtn: '缺饼', consumes: false, highlight: entityHighlight(a, 'coral', isCow) };
         }
         if (slot?.kind === 'hay' && !a.fedToday) {
           return state.hay >= ANIMALS[a.kind].feedNeed
-            ? { label: `喂「${a.name}」吃干草`, shortBtn: '喂草', kind: 'feed_hay', obj: a }
-            : { label: '干草用完啦！割野草或小卖部补货', shortBtn: '缺草', kind: 'no_hay' };
+            ? { kind: 'feed_hay', obj: a, label: `喂干草 (剩${state.hay})`, shortBtn: `喂草(${state.hay})`, consumes: true, highlight: entityHighlight(a, 'coral', isCow) }
+            : { kind: 'no_hay', obj: a, label: '干草用完啦', shortBtn: '缺草', consumes: false, highlight: entityHighlight(a, 'coral', isCow) };
         }
-        if (a.kind === 'cow' && a.pettedToday && !a.brushedToday) {
-          return { label: `给「${a.name}」刷毛 (+4亲密)`, shortBtn: '刷毛', kind: 'brush', obj: a };
-        }
-        return { label: a.pettedToday ? `陪「${a.name}」玩一会儿` : `摸摸「${a.name}」(${PERSONALITIES[a.personality]?.name})`, shortBtn: '摸摸', kind: 'pet', obj: a };
+        if (isCow && a.productReady) return { kind: 'milk', obj: a, label: `挤${a.name}牛奶`, shortBtn: '挤奶', consumes: false, highlight: entityHighlight(a, 'blue', true) };
+        if (isCow && a.pettedToday && !a.brushedToday) return { kind: 'brush', obj: a, label: `给${a.name}刷毛`, shortBtn: '刷毛', consumes: false, highlight: entityHighlight(a, 'green', true) };
+        return { kind: 'pet', obj: a, label: a.pettedToday ? `陪${a.name}玩` : `摸摸${a.name}`, shortBtn: '摸摸', consumes: false, highlight: entityHighlight(a, 'green', isCow) };
       }
     }
 
-    // Priority 3.5: Interactive Decorations!
-    const dec = getDecorAt(state, look.x, look.y);
+    // Priority 3: Decorations (A-class: explicit button/Space/E/right-click ONLY)
+    const dec = getDecorAt(state, tx, ty);
     if (dec) {
       const ds = getDecorState(state, dec);
-      if (dec.id === 'bench') return { label: '原木小长椅 · 坐下歇脚 (+心情)', shortBtn: '歇脚', kind: 'decor_bench', decor: dec };
-      if (dec.id === 'lantern') return { label: ds.lanternCool ? '庭院灯 · 切回暖黄光' : '庭院灯 · 切换微风冷光', shortBtn: '切灯', kind: 'decor_lantern', decor: dec };
+      if (dec.id === 'bench') return { kind: 'decor_bench', decor: dec, label: '坐长椅歇脚', shortBtn: '歇脚', consumes: false, highlight: tileHighlight(tx, ty, 'gold') };
+      if (dec.id === 'lantern') return { kind: 'decor_lantern', decor: dec, label: ds.lanternCool ? '切回暖黄灯' : '切换冷光灯', shortBtn: '切灯', consumes: false, highlight: tileHighlight(tx, ty, 'blue') };
       if (dec.id === 'picnic_mat') {
-        return ds.picnicSnack
-          ? { label: '野餐垫 · 点心香气飘散中', shortBtn: '野餐', kind: 'decor_info', msg: '小伙伴已经闻香靠近野餐垫啦！' }
-          : { label: '野餐垫 · 摆一份点心邀大家歇脚', shortBtn: '野餐', kind: 'decor_picnic', decor: dec };
+        if (ds.picnicSnack) return { kind: 'decor_info', msg: '小伙伴正闻香靠近野餐垫！', label: '野餐茶点中', shortBtn: '野餐', consumes: false, highlight: tileHighlight(tx, ty, 'green') };
+        const snack = state.bag.find((r) => ITEMS[r.id]?.category === 'dish' || r.id === 'happy_cookie');
+        return snack
+          ? { kind: 'decor_picnic', decor: dec, label: `摆${ITEMS[snack.id].name} (剩${snack.count})`, shortBtn: '摆茶点', consumes: true, highlight: tileHighlight(tx, ty, 'coral') }
+          : { kind: 'decor_picnic', decor: dec, label: '铺野餐垫晒太阳', shortBtn: '野餐', consumes: false, highlight: tileHighlight(tx, ty, 'green') };
       }
       if (dec.id === 'flower_bed' || dec.id === 'sakura_pot') {
         return ds.wateredToday
-          ? { label: '今天已经浇过水啦，花瓣很精神', shortBtn: '花盆', kind: 'decor_info', msg: '花盆吸饱水啦，明天再来浇吧～' }
-          : { label: '给花坛浇水 (+心情 & 花瓣)', shortBtn: '浇花', kind: 'decor_flower', decor: dec };
+          ? { kind: 'decor_info', msg: '花盆今天已浇水啦～', label: '花盆已浇水', shortBtn: '花盆', consumes: false, highlight: tileHighlight(tx, ty, 'green') }
+          : { kind: 'decor_flower', decor: dec, label: '给花盆浇水', shortBtn: '浇花', consumes: false, highlight: tileHighlight(tx, ty, 'blue') };
       }
       if (dec.id === 'hay_bale') {
         return ds.hayPulledToday
-          ? { label: '干草垛今天已经摸过一根啦', shortBtn: '草垛', kind: 'decor_info', msg: '明天还可以再从干草垛里摸出干草～' }
-          : { label: '从圆滚干草垛摸出一根干草 (+1)', shortBtn: '干草', kind: 'decor_hay', decor: dec };
+          ? { kind: 'decor_info', msg: '干草垛今天已摸过啦～', label: '干草垛已空', shortBtn: '草垛', consumes: false, highlight: tileHighlight(tx, ty, 'gold') }
+          : { kind: 'decor_hay', decor: dec, label: '摸出干草 (+1)', shortBtn: '摸草', consumes: false, highlight: tileHighlight(tx, ty, 'green') };
       }
     }
 
-    // Priority 4: Mature crop harvest & soil tools
-    const t = state.tiles[look.y]?.[look.x];
-    if (t && t.crop && t.crop.days >= CROPS[t.crop.id].growDays) {
-      return { label: `收获 ${CROPS[t.crop.id].name}`, kind: 'harvest', tx: look.x, ty: look.y };
+    // Priority 4: Crops, Wild Grass, Farm Soil (smart recommendations + explicit consumables!)
+    const t = state.tiles[ty]?.[tx];
+    if (!t) return null;
+    const spr = state.sprinklers.find((s) => s.x === tx && s.y === ty);
+
+    if (t.crop && t.crop.days >= CROPS[t.crop.id].growDays) {
+      return { kind: 'harvest', tx, ty, label: `收获${CROPS[t.crop.id].shortName}`, shortBtn: '收获', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'green') };
     }
-    if (t && slot) {
-      const inFarmPlot = look.x >= FARM_PLOT.x && look.x < FARM_PLOT.x + FARM_PLOT.w && look.y >= FARM_PLOT.y && look.y < FARM_PLOT.y + FARM_PLOT.h;
-      if (slot.kind === 'tool' && slot.id === 'hoe') {
-        if (!spr && t.type === 'grass' && t.soil === 0 && !t.fence && !t.wildGrass) return { label: '翻开耕地', kind: 'hoe', tx: look.x, ty: look.y };
-        if (t.soil > 0 && !t.crop) return { label: '复原草地', kind: 'hoe', tx: look.x, ty: look.y };
+
+    // Explicit consumables ONLY when selected!
+    if (slot?.kind === 'fert' && t.soil > 0 && !t.fertilized) {
+      const cnt = FG.world.getExactBagCount(state, 'fertilizer');
+      if (cnt > 0) return { kind: 'fertilize', tx, ty, label: `施有机肥 (剩${cnt})`, shortBtn: `施肥(${cnt})`, consumes: true, repeatable: true, highlight: tileHighlight(tx, ty, 'coral') };
+    }
+    if (slot?.kind === 'dew' && t.crop && t.crop.days < CROPS[t.crop.id].growDays) {
+      const cnt = FG.world.getExactBagCount(state, 'growth_dew');
+      if (cnt > 0) return { kind: 'use_dew', tx, ty, label: `滴彩虹露 (剩${cnt})`, shortBtn: `滴露(${cnt})`, consumes: true, repeatable: true, highlight: tileHighlight(tx, ty, 'coral') };
+    }
+    if (slot?.kind === 'sprinkler') {
+      const inFarmPlot = tx >= FARM_PLOT.x && tx < FARM_PLOT.x + FARM_PLOT.w && ty >= FARM_PLOT.y && ty < FARM_PLOT.y + FARM_PLOT.h;
+      const cnt = state.sprinklerInventory || 0;
+      if (cnt > 0 && (t.soil > 0 || inFarmPlot) && !t.crop && !t.fence && !spr) {
+        return { kind: 'place_sprinkler', tx, ty, label: `放洒水器 (剩${cnt})`, shortBtn: `洒水(${cnt})`, consumes: true, highlight: tileHighlight(tx, ty, 'coral') };
       }
-      if (slot.kind === 'tool' && slot.id === 'watering_can' && t.soil > 0) return { label: '云朵雨露浇水', kind: 'water', tx: look.x, ty: look.y };
-      if (slot.kind === 'tool' && slot.id === 'scythe' && t.wildGrass) return { label: '割取野草 (+1 干草)', kind: 'scythe', tx: look.x, ty: look.y };
-      if (slot.kind === 'seed' && t.soil > 0 && !t.crop) return { label: `播下 ${CROPS[state.activeSeed].name}`, kind: 'plant', tx: look.x, ty: look.y };
-      if (slot.kind === 'fert' && t.soil > 0 && !t.fertilized) return { label: '施有机肥 (催熟+升星)', kind: 'fertilize', tx: look.x, ty: look.y };
-      if (slot.kind === 'dew' && t.crop && t.crop.days < CROPS[t.crop.id].growDays) return { label: '滴彩虹生长露 (+1 阶)', kind: 'use_dew', tx: look.x, ty: look.y };
-      if (slot.kind === 'sprinkler' && (t.soil > 0 || inFarmPlot) && !t.crop && !t.fence && !spr) {
-        return { label: '放置竹筒洒水器 (自动3×3)', kind: 'place_sprinkler', tx: look.x, ty: look.y };
+    }
+
+    // Smart recommendations (auto-switch basic tools when triggered!)
+    if (t.wildGrass) {
+      return { kind: 'scythe', tx, ty, autoTool: 2, label: '割野草 (+1)', shortBtn: '割野草', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'green') };
+    }
+    if (t.soil === 1 && t.crop) {
+      return { kind: 'water', tx, ty, autoTool: 1, label: '给作物浇水', shortBtn: '浇水', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'blue') };
+    }
+    if (t.soil > 0 && !t.crop) {
+      if (slot?.id === 'hoe') {
+        return { kind: 'hoe', tx, ty, label: '复原草地', shortBtn: '复原', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'gold') };
       }
+      if (slot?.id === 'watering_can' && t.soil === 1) {
+        return { kind: 'water', tx, ty, autoTool: 1, label: '给空地浇水', shortBtn: '浇水', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'blue') };
+      }
+      const seedCnt = state.seeds[state.activeSeed] || 0;
+      if ((slot?.id === 'seed' || slotIdx === -1) && seedCnt > 0) {
+        const sName = CROPS[state.activeSeed]?.shortName || '种子';
+        return { kind: 'plant', tx, ty, autoTool: 3, label: `播${sName} (剩${seedCnt})`, shortBtn: `播(${seedCnt})`, consumes: true, repeatable: true, highlight: tileHighlight(tx, ty, 'coral') };
+      }
+    }
+    // Plain un-tilled grass: ONLY when explicitly holding Hoe! (NO sprinkler pickup here!)
+    if (slot?.id === 'hoe' && !spr && t.type === 'grass' && t.soil === 0 && !t.fence && !t.wildGrass) {
+      return { kind: 'hoe', tx, ty, label: '翻开耕地', shortBtn: '翻地', consumes: false, repeatable: true, highlight: tileHighlight(tx, ty, 'green') };
     }
     return null;
+  }
+
+  function getLockedTarget(state, hoverTile, isTouch) {
+    const p = state.player;
+    // Desktop: prefer hovered tile if reachable!
+    if (!isTouch && hoverTile && hoverTile.x >= 0 && hoverTile.y >= 0 && hoverTile.x < MAP_W && hoverTile.y < MAP_H) {
+      const dist = Math.hypot((hoverTile.x + 0.5) * TILE - p.x, (hoverTile.y + 0.5) * TILE - p.y);
+      if (dist <= 46) {
+        const act = buildActionForTile(state, hoverTile.x, hoverTile.y);
+        if (act) return act;
+      }
+    }
+    // Strictly facing 1 tile ahead
+    const facing = getFacingTile(state);
+    const fAct = buildActionForTile(state, facing.x, facing.y);
+    if (fAct) return fAct;
+
+    // Strictly underfoot tile / closest entity within <= 11px
+    const ptx = Math.floor(p.x / TILE);
+    const pty = Math.floor(p.y / TILE);
+    const underEnt = findEntityInTile(state, ptx, pty, true);
+    if (underEnt && Math.hypot(underEnt.obj.x - p.x, underEnt.obj.y - p.y) <= 14) {
+      const eAct = buildActionForTile(state, ptx, pty, underEnt);
+      if (eAct) return eAct;
+    }
+    return buildActionForTile(state, ptx, pty);
+  }
+
+  // Backward-compatible alias for any callers
+  function getContextAction(state, particles, tx, ty) {
+    if (tx !== undefined && ty !== undefined) return buildActionForTile(state, tx, ty);
+    return getLockedTarget(state, null, true);
   }
 
   function ringBell(state, particles, ui) {
@@ -373,9 +497,17 @@
     ui?.toast?.(isRain ? '叮铃铃！下雨啦，小鸡和小牛正跑回屋檐下躲雨～' : '叮铃铃！小鸡和小牛正绕过牧场门朝你跑来～');
   }
 
-  function executeAction(state, particles, ui, optTx, optTy) {
-    const act = getContextAction(state, particles, optTx, optTy);
+  function executeAction(state, particles, ui, optTxOrAct, optTy) {
+    const act = (optTxOrAct && typeof optTxOrAct === 'object')
+      ? optTxOrAct
+      : getContextAction(state, particles, optTxOrAct, optTy);
     if (!act) return false;
+    // Smart auto-tool switch for recommended basic tools!
+    if (act.autoTool !== undefined && state.selectedSlot !== act.autoTool) {
+      state.lastToolSlot = act.autoTool;
+      state.selectedSlot = act.autoTool;
+      ui?.refreshHud?.(true);
+    }
     const p = state.player;
     p.actionTimer = 0.22; p.bounce = 0.55;
 
@@ -447,6 +579,7 @@
     if (act.kind === 'windmill') { ui.openWindmill(); return true; }
     if (act.kind === 'bell') { ringBell(state, particles, ui); return true; }
     if (act.kind === 'no_hay') { FG.audio.error(); ui.toast('干草用完啦！用镰刀割野草或去小卖部补货吧～'); return false; }
+    if (act.kind === 'no_cookie') { FG.audio.error(); ui.toast('小饼干用完啦！可以去奇趣堆肥做或小卖部买～'); return false; }
 
     if (act.kind === 'decor_bench') {
       state.mood = Math.min(100, (state.mood || 70) + 10);
@@ -807,6 +940,35 @@
     p.y = Math.max(12, Math.min(MAP_H * TILE - 8, p.y));
   }
 
+  function distanceToIntent(p, intent) {
+    const lmRect = intent.lmType && BUILDINGS[intent.lmType === 'orders' ? 'orderBoard' : intent.lmType === 'market' ? 'marketCart' : intent.lmType];
+    if (lmRect) {
+      const rx1 = lmRect.x * TILE; const ry1 = lmRect.y * TILE;
+      const rx2 = (lmRect.x + (lmRect.w || 1)) * TILE; const ry2 = (lmRect.y + (lmRect.h || 1)) * TILE;
+      const cx = Math.max(rx1, Math.min(p.x, rx2));
+      const cy = Math.max(ry1, Math.min(p.y, ry2));
+      return Math.hypot(p.x - cx, p.y - cy);
+    }
+    return Math.hypot((intent.tx + 0.5) * TILE - p.x, (intent.ty + 0.5) * TILE - p.y);
+  }
+
+  function resolveArrivalIntent(state, particles, ui, intent) {
+    const p = state.player;
+    const dx = (intent.tx + 0.5) * TILE - p.x; const dy = (intent.ty + 0.5) * TILE - p.y;
+    p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 0 : 1);
+    if (!intent.autoAct) return;
+    if (distanceToIntent(p, intent) > 36) {
+      ui?.toast?.('走不到那个位置旁边，换个角度点试试吧～');
+      return;
+    }
+    if (intent.type === 'landmark' && intent.lmType === 'windmill') {
+      ui.openWindmill();
+      return;
+    }
+    const act = buildActionForTile(state, intent.tx, intent.ty);
+    if (act && !act.consumes) executeAction(state, particles, ui, act);
+  }
+
   function updatePlayer(dt, state, input, particles, ui) {
     const p = state.player;
     if (p.actionTimer > 0) p.actionTimer = Math.max(0, p.actionTimer - dt);
@@ -820,32 +982,71 @@
     let ix = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     let iy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
 
+    // Manual WASD / Joystick immediately cancels ANY path & pending intent!
     if (ix !== 0 || iy !== 0) {
-      p.path = []; p.pendingClick = null;
-    } else if (p.path && p.path.length > 0) {
+      p.path = []; p.pendingClick = null; p.pendingIntent = null;
+    } else if (p.pendingIntent) {
+      const intent = p.pendingIntent;
+      // Moving NPC re-pathing!
+      if (intent.type === 'npc') {
+        const npc = state.npcs?.[intent.npcId];
+        if (!npc) {
+          p.pendingIntent = null; p.path = [];
+        } else {
+          const distNow = Math.hypot(npc.x - p.x, npc.y - p.y);
+          if (distNow <= 28) {
+            p.pendingIntent = null; p.path = [];
+            const dx = npc.x - p.x; const dy = npc.y - p.y;
+            p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 0 : 1);
+            ui.openNpcChat(intent.npcId);
+          } else {
+            intent.repathTimer = (intent.repathTimer || 0) - dt;
+            const ntx = Math.floor(npc.x / TILE); const nty = Math.floor(npc.y / TILE);
+            if (intent.repathTimer <= 0 || intent.lastGoalX !== ntx || intent.lastGoalY !== nty) {
+              intent.repathTimer = 0.45;
+              intent.lastGoalX = ntx; intent.lastGoalY = nty;
+              const sx = Math.floor(p.x / TILE); const sy = Math.floor(p.y / TILE);
+              const np = FG.world.findPath(state, sx, sy, ntx, nty, false, true);
+              const end = np.length > 0 ? np[np.length - 1] : { x: sx, y: sy };
+              if (Math.hypot(end.x - ntx, end.y - nty) > 2.2) {
+                p.pendingIntent = null; p.path = [];
+                ui?.toast?.('现在过不去那边，换条路或等 TA 走过来再聊吧～');
+              } else {
+                p.path = np;
+              }
+            }
+          }
+        }
+      } else if (intent.type === 'ground') {
+        const item = state.groundItems.find((g) => g.uid === intent.groundUid);
+        if (!item) { p.pendingIntent = null; p.path = []; }
+        else if (Math.hypot(item.x - p.x, item.y - p.y) <= 22) {
+          p.pendingIntent = null; p.path = [];
+          executeAction(state, particles, ui, buildActionForTile(state, Math.floor(item.x / TILE), Math.floor(item.y / TILE), { type: 'ground', obj: item }));
+        }
+      } else if (p.path.length === 0) {
+        // Reached destination tile for B-class / exact mature crop intent!
+        p.pendingIntent = null;
+        resolveArrivalIntent(state, particles, ui, intent);
+      }
+    }
+
+    if (ix === 0 && iy === 0 && p.path && p.path.length > 0) {
       const wp = p.path[0];
       const wx = (wp.x + 0.5) * TILE;
       const wy = (wp.y + 0.5) * TILE;
       const dist = Math.hypot(wx - p.x, wy - p.y);
       if (dist <= 4) {
         p.path.shift();
-        if (p.path.length === 0 && p.pendingClick) {
-          const clk = p.pendingClick;
-          p.pendingClick = null;
-          const dx = (clk.x + 0.5) * TILE - p.x;
-          const dy = (clk.y + 0.5) * TILE - p.y;
-          p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 0 : 1);
-          executeAction(state, particles, ui, clk.x, clk.y);
+        // Also check arrival right when last waypoint clears for landmark/harvest intents
+        if (p.path.length === 0 && p.pendingIntent && p.pendingIntent.type !== 'npc' && p.pendingIntent.type !== 'ground') {
+          const intent = p.pendingIntent;
+          p.pendingIntent = null;
+          resolveArrivalIntent(state, particles, ui, intent);
         }
       } else {
         ix = (wx - p.x) / dist;
         iy = (wy - p.y) / dist;
-      }
-    } else if (p.pendingClick) {
-      const clk = p.pendingClick;
-      p.pendingClick = null;
-      if (Math.hypot((clk.x + 0.5) * TILE - p.x, (clk.y + 0.5) * TILE - p.y) <= 40) {
-        executeAction(state, particles, ui, clk.x, clk.y);
       }
     }
 
@@ -1005,7 +1206,8 @@
   }
 
   FG.entities = {
-    ParticleSystem, getHotbarSlots, getFacingTile, getContextAction,
-    ringBell, executeAction, updatePlayer, updateStations, updateAnimals,
+    ParticleSystem, getHotbarSlots, getFacingTile, getLandmarkAt,
+    findEntityAtPoint, classifyCanvasClick, buildActionForTile, getLockedTarget,
+    getContextAction, ringBell, executeAction, updatePlayer, updateStations, updateAnimals,
   };
 })();
