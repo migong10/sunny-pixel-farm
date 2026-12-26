@@ -2,8 +2,8 @@
   const FG = (window.FarmGame = window.FarmGame || {});
 
   const TILE = 16;
-  const MAP_W = 34;
-  const MAP_H = 22;
+  const MAP_W = 40;
+  const MAP_H = 28;
 
   const PAL = {
     outline: '#432b24',
@@ -72,8 +72,8 @@
       favs: ['bread', 'egg_toast', 'pudding', 'wheat'],
       likes: ['radish', 'carrot', 'milk'],
       schedule: [
-        { from: 0, to: 17, x: 15.5, y: 5.8, spot: '大风车下' },
-        { from: 17, to: 24, x: 9.5, y: 7.4, spot: '公告板旁' },
+        { from: 0, to: 17, x: 18.5, y: 6.2, spot: '大风车下' },
+        { from: 17, to: 24, x: 12.0, y: 8.6, spot: '公告板旁' },
       ],
       greetings: {
         spring: ['屋顶补好没？漏雨可别硬扛。', '这阵子风还懒，先把地里那点菜种踏实吧。', '手脚别太急，种田不像你们城里打卡。'],
@@ -89,9 +89,9 @@
       favs: ['sunflower', 'strawberry', 'berry_shake', 'shell'],
       likes: ['radish', 'carrot', 'tomato', 'egg'],
       schedule: [
-        { from: 0, to: 12, x: 11.2, y: 8.6, spot: '花田路旁' },
-        { from: 12, to: 18, x: 24.5, y: 17.6, spot: '小卖部前' },
-        { from: 18, to: 24, x: 16.5, y: 7.8, spot: '风车广场' },
+        { from: 0, to: 12, x: 13.5, y: 10.2, spot: '花田路旁' },
+        { from: 12, to: 18, x: 28.2, y: 20.3, spot: '小卖部前' },
+        { from: 18, to: 24, x: 19.0, y: 9.2, spot: '风车广场' },
       ],
       greetings: {
         spring: ['好久不见呀，看你黑眼圈还挺重，今晚早点睡吧。', '其实……我的花店最近客人也很少，我也在想要不要去城里。', '谢谢你回来，院子亮起来之后整条小路都没那么冷清了。'],
@@ -107,9 +107,9 @@
       favs: ['fish', 'shell', 'golden_milk', 'cheese'],
       likes: ['milk', 'golden_egg', 'egg', 'happy_cookie'],
       schedule: [
-        { from: 0, to: 11, x: 8.4, y: 6.8, spot: '农舍屋檐下' },
-        { from: 11, to: 17, x: 16.4, y: 16.6, spot: '小溪木桥头' },
-        { from: 17, to: 24, x: 21.0, y: 14.5, spot: '集市空地' },
+        { from: 0, to: 11, x: 10.0, y: 8.4, spot: '农舍屋檐下' },
+        { from: 11, to: 17, x: 18.5, y: 20.3, spot: '小溪木桥头' },
+        { from: 17, to: 24, x: 22.6, y: 17.5, spot: '集市空地' },
       ],
       greetings: {
         spring: ['喵，黑眼圈比本喵的眼线还重，快去烤块热面包吃！', '本喵路过巡逻而已，才不是特意来看你活没活下来喵。', '把手机静音两个小时，天又不会塌。'],
@@ -298,9 +298,9 @@
   }
 
   const STATIONS = {
-    skillet: { id: 'skillet', name: '暖心小炉', x: 11, y: 11, desc: '面包、太阳蛋吐司、晴风布丁' },
-    churn: { id: 'churn', name: '奶油摇桶', x: 13, y: 11, desc: '醇香奶酪、粉粉草莓奶昔' },
-    compost: { id: 'compost', name: '奇趣堆肥', x: 15, y: 11, desc: '有机肥/干草 → 彩虹生长露 & 小饼干' },
+    skillet: { id: 'skillet', name: '暖心小炉', x: 14, y: 12, desc: '面包、太阳蛋吐司、晴风布丁' },
+    churn: { id: 'churn', name: '奶油摇桶', x: 14, y: 14, desc: '醇香奶酪、粉粉草莓奶昔' },
+    compost: { id: 'compost', name: '奇趣堆肥', x: 14, y: 16, desc: '有机肥/干草 → 彩虹生长露 & 小饼干' },
   };
 
   const RECIPES = [
@@ -433,27 +433,27 @@
     shell: '南边小溪木桥垂钓',
   };
 
-  // Key map coordinates (V5 adds storageBox, mailbox, coopTrough, barnTrough!)
+  // Key map coordinates (V7 expanded 40x28 valley layout!)
   const BUILDINGS = {
-    house: { x: 2, y: 2, w: 6, h: 4, doorX: 5, doorY: 6 },
-    mailbox: { x: 7, y: 6, w: 1, h: 1 },
-    storageBox: { x: 2, y: 8, w: 1, h: 1 },
-    orderBoard: { x: 9, y: 5, w: 2, h: 1 },
-    windmill: { x: 13, y: 2, w: 4, h: 3 },
-    coop: { x: 20, y: 2, w: 5, h: 3, doorX: 22, doorY: 5 },
-    barn: { x: 26, y: 2, w: 6, h: 4, doorX: 29, doorY: 6 },
-    incubator: { x: 20, y: 5, w: 1, h: 1 },
-    coopTrough: { x: 21, y: 5, w: 1, h: 1 },
-    eggBasket: { x: 24, y: 5, w: 1, h: 1 },
-    calfNest: { x: 26, y: 6, w: 2, h: 1 },
-    barnTrough: { x: 28, y: 6, w: 1, h: 1 },
-    bell: { x: 18, y: 7, w: 1, h: 1 },
-    shop: { x: 25, y: 15, w: 4, h: 3, frontX: 26, frontY: 18 },
-    marketCart: { x: 19, y: 15, w: 3, h: 2 },
+    house: { x: 3, y: 3, w: 6, h: 4, doorX: 6, doorY: 7 },
+    mailbox: { x: 8, y: 7, w: 1, h: 1 },
+    storageBox: { x: 3, y: 10, w: 1, h: 1 },
+    orderBoard: { x: 11, y: 6, w: 2, h: 1 },
+    windmill: { x: 16, y: 2, w: 4, h: 3 },
+    coop: { x: 24, y: 3, w: 5, h: 3, doorX: 26, doorY: 6 },
+    barn: { x: 31, y: 3, w: 6, h: 4, doorX: 34, doorY: 7 },
+    incubator: { x: 24, y: 6, w: 1, h: 1 },
+    coopTrough: { x: 25, y: 6, w: 1, h: 1 },
+    eggBasket: { x: 28, y: 6, w: 1, h: 1 },
+    calfNest: { x: 31, y: 7, w: 2, h: 1 },
+    barnTrough: { x: 33, y: 7, w: 1, h: 1 },
+    bell: { x: 21, y: 9, w: 1, h: 1 },
+    shop: { x: 28, y: 17, w: 4, h: 3, frontX: 29, frontY: 20 },
+    marketCart: { x: 21, y: 18, w: 3, h: 2 },
   };
 
-  const FARM_PLOT = { x: 2, y: 9, w: 8, h: 8 };
-  const PASTURE = { x: 19, y: 6, w: 13, h: 7 };
+  const FARM_PLOT = { x: 3, y: 11, w: 10, h: 8 };
+  const PASTURE = { x: 23, y: 7, w: 14, h: 9 };
 
   FG.CONST = {
     TILE, MAP_W, MAP_H, PAL,
@@ -462,8 +462,9 @@
     FARM_LEVELS, ORDER_TEMPLATES, SHOP_SUPPLIES, SHOP_DECORS,
     QUALITY_MULT, QUALITY_LABEL, QUALITY_NAME, SEASONS, WEATHERS,
     BUILDINGS, FARM_PLOT, PASTURE, ITEM_SOURCES,
-    SAVE_KEY: 'sunny_pixel_farm_save_v5',
-    SAVE_BAK_KEY: 'sunny_pixel_farm_save_v5_bak',
+    SAVE_KEY: 'sunny_pixel_farm_save_v6',
+    SAVE_BAK_KEY: 'sunny_pixel_farm_save_v6_bak',
+    LEGACY_V5_KEY: 'sunny_pixel_farm_save_v5',
     LEGACY_V4_KEY: 'sunny_pixel_farm_save_v4',
     LEGACY_V3_KEY: 'sunny_pixel_farm_save_v3',
   };

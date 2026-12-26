@@ -487,8 +487,8 @@
         a.state = 'rush';
         a.stateTimer = 8.0;
         a.bounce = 0.9;
-        const gx = isRain ? (a.kind === 'chicken' ? 22 : 29) : px;
-        const gy = isRain ? (a.kind === 'chicken' ? 6 : 7) : py;
+        const gx = isRain ? (a.kind === 'chicken' ? BUILDINGS.coop.doorX : BUILDINGS.barn.doorX) : px;
+        const gy = isRain ? (a.kind === 'chicken' ? PASTURE.y + 0.5 : PASTURE.y + 1.0) : py;
         // Real A* path around pasture fences & gates!
         a.path = FG.world.findPath(state, Math.floor(a.x / TILE), Math.floor(a.y / TILE), gx, gy, true, true);
         particles.burst(a.x, a.y - 14, 'sparkle', 2);
@@ -936,8 +936,8 @@
     };
     if (tryMove(p.x + dx, p.y)) p.x += dx;
     if (tryMove(p.x, p.y + dy)) p.y += dy;
-    p.x = Math.max(8, Math.min(MAP_W * TILE - 8, p.x));
-    p.y = Math.max(12, Math.min(MAP_H * TILE - 8, p.y));
+    p.x = Math.max(16, Math.min((MAP_W - 1) * TILE, p.x));
+    p.y = Math.max(20, Math.min((MAP_H - 1) * TILE, p.y));
   }
 
   function distanceToIntent(p, intent) {
@@ -1123,8 +1123,8 @@
       }
 
       if (isNight) {
-        const homeX = a.kind === 'chicken' ? 22.5 * TILE : 28.5 * TILE;
-        const homeY = a.kind === 'chicken' ? 6.2 * TILE : 7.0 * TILE;
+        const homeX = (a.kind === 'chicken' ? BUILDINGS.coop.doorX : BUILDINGS.barn.doorX) * TILE;
+        const homeY = (a.kind === 'chicken' ? PASTURE.y + 0.4 : PASTURE.y + 1.0) * TILE;
         const dist = Math.hypot(homeX - a.x, homeY - a.y);
         if (dist > 28) {
           a.state = 'walk';

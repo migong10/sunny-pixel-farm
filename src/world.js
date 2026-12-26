@@ -4,7 +4,7 @@
     TILE, MAP_W, MAP_H, CROPS, ITEMS, STATIONS, RECIPES, PERSONALITIES,
     ANIMALS, FARM_LEVELS, ORDER_TEMPLATES, QUALITY_MULT, SEASONS,
     CAREERS, CHARACTERS, WIND_PAGES, CHAPTERS, BOTTLES, PHONE_MESSAGES,
-    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY, SAVE_BAK_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY,
+    BUILDINGS, FARM_PLOT, PASTURE, SAVE_KEY, SAVE_BAK_KEY, LEGACY_V5_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY,
   } = FG.CONST;
 
   function hash2(x, y) {
@@ -48,12 +48,23 @@
     return state.animals.some((a) => a.kind === 'cow' && a.stage === 'adult');
   }
 
-  function generateCreekSpots() {
-    const spots = [
-      { x: 14, y: 18 }, { x: 18, y: 18 }, { x: 13, y: 19 }, { x: 19, y: 19 }, { x: 11, y: 19 },
+  function generateCreekSpots(tiles) {
+    let candidates = [
+      { x: 15, y: 22 }, { x: 21, y: 22 }, { x: 13, y: 22 }, { x: 23, y: 22 }, { x: 10, y: 22 },
     ];
-    // Pick 2 distinct spots each day
-    const pool = [...spots];
+    if (tiles) {
+      const found = [];
+      for (let x = 11; x <= 25; x++) {
+        if (x >= 17 && x <= 19) continue; // bridge columns
+        for (let y = 20; y <= 23; y++) {
+          if (tiles[y]?.[x]?.type === 'water' && (tiles[y - 1]?.[x]?.type !== 'water')) {
+            found.push({ x, y });
+          }
+        }
+      }
+      if (found.length >= 2) candidates = found;
+    }
+    const pool = [...candidates];
     const out = [];
     for (let i = 0; i < 2; i++) {
       const idx = Math.floor(Math.random() * pool.length);
@@ -101,7 +112,7 @@
     return picked;
   }
 
-  function createInitialState() {
+  function buildValleyLayout() {
     const tiles = [];
     for (let y = 0; y < MAP_H; y++) {
       const row = [];
@@ -125,52 +136,60 @@
         for (let x = x1; x <= x2; x++) if (tiles[y]?.[x]) tiles[y][x].type = 'dirt';
       }
     };
-    paintDirt(5, 6, 10, 8);
-    paintDirt(8, 7, 22, 7);
-    paintDirt(14, 5, 16, 7); // windmill plaza apron
-    paintDirt(15, 7, 17, 18);
-    paintDirt(11, 11, 15, 13);
-    paintDirt(16, 17, 27, 18);
-    paintDirt(22, 5, 23, 7);
-    paintDirt(28, 6, 30, 7);
 
-    // Winding southern creek
+    // Winding village path network — WIDE, STRAIGHT, 100% OBSTACLE-FREE!
+    paintDirt(5, 7, 12, 9);    // Farmhouse porch → Order board apron
+    paintDirt(12, 8, 22, 9);   // Main East-West lane → Windmill → Bell gate
+    paintDirt(22, 8, 28, 9);   // Pasture entry lane → Coop front
+    paintDirt(26, 6, 27, 8);   // Coop door connector
+    paintDirt(33, 7, 35, 8);   // Barn door connector
+    paintDirt(27, 8, 35, 8);   // Coop → Barn lane
+    paintDirt(16, 5, 19, 8);   // Windmill plaza apron
+    paintDirt(17, 9, 19, 20);  // Completely clear 3-tile central highway → Bridge!
+    paintDirt(15, 11, 16, 16); // West-side workshop courtyard facing highway!
+    paintDirt(12, 19, 31, 20); // Wide southern market & shop promenade
+    paintDirt(28, 16, 29, 19); // South pasture gate connector
+
+    // Winding southern creek with scenic western pond widening
     for (let x = 0; x < MAP_W; x++) {
-      const shift = Math.sin(x * 0.25) > 0.35 ? -1 : 0;
-      const wy = 19 + shift;
+      const shift = Math.sin(x * 0.22) > 0.35 ? -1 : 0;
+      const wy = 22 + shift;
       for (let dy = 0; dy <= 1; dy++) {
         if (tiles[wy + dy]?.[x]) tiles[wy + dy][x].type = 'water';
       }
     }
-    for (let y = 18; y <= 20; y++) {
-      for (let x = 1; x <= 4; x++) if (tiles[y]?.[x]) tiles[y][x].type = 'water';
+    for (let y = 21; y <= 23; y++) {
+      for (let x = 2; x <= 7; x++) if (tiles[y]?.[x]) tiles[y][x].type = 'water';
     }
-    for (let y = 18; y <= 21; y++) {
-      for (let x = 15; x <= 17; x++) if (tiles[y]?.[x]?.type === 'water') tiles[y][x].type = 'bridge';
-    }
-
-    // Pasture fence with wide North (y=7..8) & South (x=22..24) gates
-    for (let x = PASTURE.x; x < PASTURE.x + PASTURE.w; x++) {
-      if (x < 22 || x > 24) tiles[PASTURE.y + PASTURE.h][x].fence = true;
-    }
-    for (let y = PASTURE.y; y <= PASTURE.y + PASTURE.h; y++) {
-      if (y !== 7 && y !== 8) tiles[y][PASTURE.x - 1].fence = true;
-    }
-
-    // Starter 3x3 irrigated garden bed around spinning bamboo sprinkler
-    for (let x = 4; x <= 6; x++) {
-      for (let y = 10; y <= 12; y++) {
-        if (!(x === 5 && y === 11)) tiles[y][x].soil = 2;
+    // 3-tile-wide wooden bridge spanning North-South
+    for (let y = 20; y <= 24; y++) {
+      for (let x = 17; x <= 19; x++) {
+        if (tiles[y]?.[x]?.type === 'water') tiles[y][x].type = 'bridge';
       }
     }
-    tiles[10][4].crop = { id: 'radish', days: 2, qualityBoost: 0, harvestsLeft: 1 };
-    tiles[10][5].crop = { id: 'radish', days: 1, qualityBoost: 0, harvestsLeft: 1 };
-    tiles[10][6].crop = { id: 'wheat', days: 3, qualityBoost: 0, harvestsLeft: 1 };
-    tiles[12][4].crop = { id: 'carrot', days: 1, qualityBoost: 0, harvestsLeft: 1 };
+    // Southern meadow path right off the bridge!
+    paintDirt(17, 24, 19, 25);
+
+    // Pasture fence with clean West opening (y=7..9) & wide South (x=27..29) gate
+    for (let x = PASTURE.x; x < PASTURE.x + PASTURE.w; x++) {
+      if (x < 27 || x > 29) tiles[PASTURE.y + PASTURE.h][x].fence = true;
+    }
+    for (let y = PASTURE.y + 3; y <= PASTURE.y + PASTURE.h; y++) {
+      tiles[y][PASTURE.x - 1].fence = true;
+    }
+
+    // Perimeter trees only — interior lawns & roads stay completely open!
+    const trees = [
+      { x: 0, y: 0, s: 0 }, { x: 10, y: 0, s: 1 }, { x: 20, y: 0, s: 0 }, { x: 28, y: 0, s: 1 }, { x: 36, y: 0, s: 0 },
+      { x: 0, y: 7, s: 1 }, { x: 0, y: 15, s: 0 },
+      { x: 37, y: 9, s: 0 }, { x: 37, y: 15, s: 1 },
+      // Across the creek wildflower slope trees!
+      { x: 2, y: 24, s: 0 }, { x: 11, y: 24, s: 1 }, { x: 23, y: 24, s: 0 }, { x: 31, y: 24, s: 1 }, { x: 36, y: 23, s: 0 },
+    ];
 
     const wildSpots = [
-      [19, 8], [20, 8], [21, 9], [22, 10], [23, 9], [24, 11], [26, 8], [27, 9], [28, 10], [29, 8], [30, 10], [25, 11],
-      [18, 14], [19, 15], [20, 14], [21, 15], [22, 14], [1, 11], [1, 14], [10, 17], [11, 17], [12, 17],
+      [23, 10], [24, 11], [25, 10], [26, 12], [28, 11], [29, 12], [30, 10], [32, 11], [34, 12], [35, 10], [31, 13], [27, 13],
+      [23, 17], [24, 17], [1, 13], [1, 16], [2, 18], [34, 16], [35, 17],
     ];
     for (const [x, y] of wildSpots) {
       if (tiles[y]?.[x] && tiles[y][x].type === 'grass' && tiles[y][x].soil === 0 && !tiles[y][x].fence) {
@@ -178,19 +197,58 @@
       }
     }
 
-    // Perimeter trees (clear of windmill!)
-    const trees = [
-      { x: 0, y: 2, s: 0 }, { x: 10, y: 1, s: 1 }, { x: 17, y: 1, s: 0 },
-      { x: 0, y: 15, s: 1 }, { x: 32, y: 7, s: 0 }, { x: 32, y: 13, s: 1 },
-      { x: 30, y: 16, s: 0 }, { x: 20, y: 16, s: 1 }, { x: 6, y: 17, s: 0 },
+    const decors = [
+      { id: 'flower_bed', x: 4, y: 7 },    // flush under farmhouse left window!
+      { id: 'hay_bale', x: 36, y: 7 },     // flush against barn east corner!
+      { id: 'lantern', x: 16, y: 7 },      // windmill plaza left edge
+      { id: 'lantern', x: 16, y: 10 },     // workshop entrance corner
+      { id: 'lantern', x: 16, y: 20 },     // bridge north-west post
+      { id: 'lantern', x: 20, y: 20 },     // bridge north-east post
+      { id: 'bench', x: 13, y: 20 },       // riverside bench left of bridge
+      { id: 'picnic_mat', x: 9, y: 25 },   // southern wildflower bank
+      { id: 'sakura_pot', x: 14, y: 10 },  // workshop north corner accent
     ];
 
-    const decors = [
-      { id: 'flower_bed', x: 8, y: 8 },
-      { id: 'hay_bale', x: 29, y: 7 },
-      { id: 'lantern', x: 14, y: 10 },
-      { id: 'lantern', x: 19, y: 12 },
+    // Environmental storytelling props — tucked neatly against walls, fences & creek bank (NEVER blocking roads!)
+    const props = [
+      { kind: 'signpost', x: 20, y: 10 },
+      // Bushes & berry shrubs framing building gaps & fences
+      { kind: 'berryBush', x: 9, y: 5 }, { kind: 'bush', x: 13, y: 5 }, { kind: 'bush', x: 21, y: 5 },
+      { kind: 'berryBush', x: 29, y: 5 }, { kind: 'bush', x: 2, y: 6 }, { kind: 'bush', x: 37, y: 6 },
+      { kind: 'berryBush', x: 25, y: 15 }, { kind: 'bush', x: 33, y: 18 },
+      { kind: 'bush', x: 15, y: 25 }, { kind: 'berryBush', x: 21, y: 25 }, { kind: 'bush', x: 28, y: 25 },
+      // Stepping stones guiding eyes along open lawns
+      { kind: 'steppingStone', x: 6, y: 10 }, { kind: 'steppingStone', x: 7, y: 10 },
+      { kind: 'steppingStone', x: 18, y: 11 }, { kind: 'steppingStone', x: 18, y: 15 },
+      { kind: 'steppingStone', x: 18, y: 26 },
+      // Wildflower clusters (non-blocking!)
+      { kind: 'flowerPatch', v: 0, x: 9, y: 19 }, { kind: 'flowerPatch', v: 1, x: 12, y: 20 },
+      { kind: 'flowerPatch', v: 2, x: 25, y: 20 }, { kind: 'flowerPatch', v: 0, x: 35, y: 20 },
+      { kind: 'flowerPatch', v: 1, x: 6, y: 25 }, { kind: 'flowerPatch', v: 2, x: 16, y: 25 },
+      { kind: 'flowerPatch', v: 0, x: 22, y: 26 }, { kind: 'flowerPatch', v: 1, x: 26, y: 25 },
+      { kind: 'flowerPatch', v: 2, x: 34, y: 25 }, { kind: 'flowerPatch', v: 0, x: 14, y: 7 },
+      { kind: 'flowerPatch', v: 1, x: 22, y: 7 },
+      // Floating creek water lilies
+      { kind: 'waterLily', x: 4, y: 22 }, { kind: 'waterLily', x: 6, y: 21 },
+      { kind: 'waterLily', x: 12, y: 22 }, { kind: 'waterLily', x: 24, y: 22 }, { kind: 'waterLily', x: 34, y: 22 },
     ];
+
+    return { tiles, trees, decors, props };
+  }
+
+  function createInitialState() {
+    const { tiles, trees, decors, props } = buildValleyLayout();
+
+    // Starter 3x3 irrigated garden bed centered inside expanded 10x8 FARM_PLOT
+    for (let x = 6; x <= 8; x++) {
+      for (let y = 13; y <= 15; y++) {
+        if (!(x === 7 && y === 14)) tiles[y][x].soil = 2;
+      }
+    }
+    tiles[13][6].crop = { id: 'radish', days: 2, qualityBoost: 0, harvestsLeft: 1 };
+    tiles[13][7].crop = { id: 'radish', days: 1, qualityBoost: 0, harvestsLeft: 1 };
+    tiles[13][8].crop = { id: 'wheat', days: 3, qualityBoost: 0, harvestsLeft: 1 };
+    tiles[15][6].crop = { id: 'carrot', days: 1, qualityBoost: 0, harvestsLeft: 1 };
 
     const starterAnimals = [
       {
@@ -198,7 +256,7 @@
         stage: 'adult', ageDays: 3, friendship: 36, mood: 88,
         fedToday: true, pettedToday: false, snackToday: false, productReady: false,
         fertCounter: 0, curiousTimer: 16, singTimer: 14,
-        x: 22.5 * TILE, y: 9.0 * TILE, facing: -1, state: 'idle', stateTimer: 1.2,
+        x: 26.5 * TILE, y: 10.2 * TILE, facing: -1, state: 'idle', stateTimer: 1.2,
         targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 0,
       },
       {
@@ -206,13 +264,14 @@
         stage: 'baby', ageDays: 1, friendship: 24, mood: 85,
         fedToday: true, pettedToday: false, snackToday: false, productReady: false,
         fertCounter: 0, curiousTimer: 18, singTimer: 8,
-        x: 24.0 * TILE, y: 9.8 * TILE, facing: 1, state: 'idle', stateTimer: 1.8,
+        x: 28.2 * TILE, y: 11.4 * TILE, facing: 1, state: 'idle', stateTimer: 1.8,
         targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 0,
       },
     ];
 
     const state = {
-      version: 5,
+      version: 6,
+      layoutRev: 2,
       day: 1,
       seasonIdx: 0,
       minuteOfDay: 7 * 60,
@@ -234,7 +293,7 @@
       activeSeed: 'radish',
       seeds: { radish: 5, wheat: 3, carrot: 2, tomato: 0, strawberry: 1, sunflower: 0 },
       sprinklerInventory: 0,
-      sprinklers: [{ x: 5, y: 11 }],
+      sprinklers: [{ x: 7, y: 14 }],
       decorInventory: {},
       decorState: {}, // { 'x,y': { wateredToday, lanternCool, hayPulledToday, picnicSnack } }
       windmillProject: { vinesCleared: false, bladesFixed: false, mountedPages: [] },
@@ -260,15 +319,15 @@
       ordersCompleted: 0,
       marketHotItems: rollHotItems(),
       marketGoldEarned: 0,
-      creekSpots: generateCreekSpots(),
+      creekSpots: generateCreekSpots(tiles),
       bottlesRead: [],
       windPages: [],
       chaptersDone: {},
       pendingStoryQueue: [],
       npcs: {
-        suzuran: { friendship: 20, chattedToday: false, giftedToday: false, x: 11.2 * TILE, y: 8.6 * TILE, spot: '花田路旁' },
-        oak: { friendship: 16, chattedToday: false, giftedToday: false, x: 15.5 * TILE, y: 5.8 * TILE, spot: '大风车下' },
-        captain: { friendship: 18, chattedToday: false, giftedToday: false, x: 8.4 * TILE, y: 6.8 * TILE, spot: '农舍屋檐下' },
+        suzuran: { friendship: 20, chattedToday: false, giftedToday: false, x: 13.5 * TILE, y: 10.2 * TILE, spot: '花田路旁' },
+        oak: { friendship: 16, chattedToday: false, giftedToday: false, x: 18.5 * TILE, y: 6.2 * TILE, spot: '大风车下' },
+        captain: { friendship: 18, chattedToday: false, giftedToday: false, x: 10.0 * TILE, y: 8.4 * TILE, spot: '农舍屋檐下' },
       },
       phoneMessages: [
         { from: '工作群', tag: 'city', text: '今天谁能顺手把周报模板统一一下？', day: 1 },
@@ -300,10 +359,11 @@
       tiles,
       trees,
       decors,
+      props,
       animals: starterAnimals,
-      groundItems: [{ uid: 'g_starter_egg', kind: 'egg', quality: 0, x: 21.6 * TILE, y: 6.8 * TILE, bobPhase: 0.4 }],
+      groundItems: [{ uid: 'g_starter_egg', kind: 'egg', quality: 0, x: 25.8 * TILE, y: 8.2 * TILE, bobPhase: 0.4 }],
       player: {
-        x: 7.5 * TILE, y: 8.5 * TILE, dir: 0,
+        x: 7.5 * TILE, y: 9.2 * TILE, dir: 0,
         moving: false, step: 0, animTimer: 0, actionTimer: 0,
         path: [], pendingClick: null, bounce: 0,
       },
@@ -345,6 +405,9 @@
     }
     for (const d of state.decors) {
       if ((d.id === 'hay_bale' || d.id === 'bench') && tx === d.x && ty === d.y) return true;
+    }
+    for (const pr of (state.props || [])) {
+      if ((pr.kind === 'bush' || pr.kind === 'berryBush' || pr.kind === 'signpost') && tx === pr.x && ty === pr.y) return true;
     }
     return false;
   }
@@ -532,8 +595,8 @@
       stage: 'baby', ageDays: 0, friendship: 22, mood: 88,
       fedToday: true, pettedToday: false, snackToday: false, productReady: false,
       fertCounter: 0, curiousTimer: 12 + Math.random() * 12, singTimer: 10 + Math.random() * 10,
-      x: options.x !== undefined ? options.x : (kind === 'chicken' ? (22 + Math.random() * 2) * TILE : (28 + Math.random() * 2.5) * TILE),
-      y: options.y !== undefined ? options.y : (kind === 'chicken' ? (7.5 + Math.random() * 2) * TILE : (8 + Math.random() * 2.5) * TILE),
+      x: options.x !== undefined ? options.x : (kind === 'chicken' ? (BUILDINGS.coop.doorX + Math.random() * 2) * TILE : (BUILDINGS.barn.doorX - 1 + Math.random() * 2.5) * TILE),
+      y: options.y !== undefined ? options.y : (kind === 'chicken' ? (PASTURE.y + 2 + Math.random() * 2.5) * TILE : (PASTURE.y + 2.5 + Math.random() * 2.5) * TILE),
       facing: Math.random() < 0.5 ? -1 : 1,
       state: 'happy', stateTimer: 1.5, targetX: 0, targetY: 0, path: [], animTimer: 0, bounce: 1,
     };
@@ -830,7 +893,7 @@
     state.ordersRefreshUsedToday = false;
     state.ordersClearBonusClaimed = false;
     state.marketHotItems = rollHotItems();
-    state.creekSpots = generateCreekSpots();
+    state.creekSpots = generateCreekSpots(state.tiles);
     state.coopTroughFilled = false;
     state.barnTroughFilled = false;
     for (const stSlot of (state.marketStall?.slots || [])) {
@@ -909,7 +972,7 @@
       if (state.incubator.daysLeft <= 0) {
         if (state.animals.filter((a) => a.kind === 'chicken').length < animalCap(state, 'chicken')) {
           state.incubator.active = false; state.incubator.daysLeft = 0;
-          const baby = spawnAnimal(state, 'chicken', { x: 21.2 * TILE, y: 6.4 * TILE });
+          const baby = spawnAnimal(state, 'chicken', { x: (BUILDINGS.coop.doorX - 0.8) * TILE, y: (PASTURE.y + 1.4) * TILE });
           hatchedName = baby.name;
           state.stats.hatched += 1;
         } else {
@@ -924,7 +987,7 @@
       if (state.calfNest.daysLeft <= 0) {
         if (state.animals.filter((a) => a.kind === 'cow').length < animalCap(state, 'cow')) {
           state.calfNest.active = false; state.calfNest.daysLeft = 0;
-          const calf = spawnAnimal(state, 'cow', { x: 27.5 * TILE, y: 7.6 * TILE, boostRare: true });
+          const calf = spawnAnimal(state, 'cow', { x: (BUILDINGS.barn.doorX - 1.5) * TILE, y: (PASTURE.y + 2.0) * TILE, boostRare: true });
           bornCalfName = calf.name;
         } else {
           state.calfNest.daysLeft = 1;
@@ -969,8 +1032,8 @@
               state.groundItems.push({
                 uid: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 kind, quality,
-                x: (21.3 + Math.random() * 3.4) * TILE,
-                y: (6.3 + Math.random() * 2.1) * TILE,
+                x: (BUILDINGS.coop.doorX - 1.2 + Math.random() * 3.4) * TILE,
+                y: (PASTURE.y + 1.1 + Math.random() * 2.2) * TILE,
                 bobPhase: Math.random() * Math.PI * 2,
               });
             } else {
@@ -1009,11 +1072,11 @@
       a.fedToday = false; a.pettedToday = false; a.snackToday = false; a.brushedToday = false;
       a.state = 'idle'; a.path = []; a.stateTimer = 0.8 + Math.random() * 2;
       if (a.kind === 'chicken') {
-        a.x = (20.8 + Math.random() * 3.8) * TILE;
-        a.y = (state.weather === 'rain' ? 6.0 : 6.6 + Math.random() * 4.0) * TILE;
+        a.x = (PASTURE.x + 1.5 + Math.random() * 4.5) * TILE;
+        a.y = (state.weather === 'rain' ? PASTURE.y + 0.6 : PASTURE.y + 1.2 + Math.random() * 4.5) * TILE;
       } else {
-        a.x = (26.5 + Math.random() * 4.2) * TILE;
-        a.y = (state.weather === 'rain' ? 7.0 : 7.5 + Math.random() * 4.0) * TILE;
+        a.x = (PASTURE.x + 7.5 + Math.random() * 4.8) * TILE;
+        a.y = (state.weather === 'rain' ? PASTURE.y + 1.0 : PASTURE.y + 1.6 + Math.random() * 4.5) * TILE;
       }
     }
 
@@ -1064,7 +1127,76 @@
 
   function normalizeState(p) {
     if (!p || !p.tiles) return null;
-    p.version = 5;
+    // Migrate older 34x22 map saves cleanly onto the expanded 40x28 valley layout!
+    if (p.tiles.length !== MAP_H || p.tiles[0]?.length !== MAP_W) {
+      const oldTiles = p.tiles;
+      const fresh = buildValleyLayout();
+      // Shift player's tilled soils & crops from old FARM_PLOT (2,9) -> new (3,11) (+1, +2)
+      for (let oy = 0; oy < oldTiles.length; oy++) {
+        for (let ox = 0; ox < (oldTiles[oy]?.length || 0); ox++) {
+          const ot = oldTiles[oy][ox];
+          if (ot && (ot.soil > 0 || ot.crop)) {
+            const nx = ox + 1; const ny = oy + 2;
+            if (fresh.tiles[ny]?.[nx] && fresh.tiles[ny][nx].type === 'grass' && !fresh.tiles[ny][nx].fence) {
+              fresh.tiles[ny][nx].soil = ot.soil;
+              fresh.tiles[ny][nx].crop = ot.crop;
+              fresh.tiles[ny][nx].fertilized = ot.fertilized;
+              fresh.tiles[ny][nx].emptyTilledDays = ot.emptyTilledDays || 0;
+            }
+          }
+        }
+      }
+      p.tiles = fresh.tiles;
+      p.trees = fresh.trees;
+      p.decors = fresh.decors;
+      p.props = fresh.props;
+      p.sprinklers = (p.sprinklers || []).map((sp) => ({ x: sp.x + 1, y: sp.y + 2 }));
+      p.creekSpots = generateCreekSpots(p.tiles);
+      p.groundItems = (p.groundItems || []).map((g) => ({
+        ...g,
+        x: (BUILDINGS.coop.doorX - 0.5 + Math.random() * 3) * TILE,
+        y: (PASTURE.y + 1.5 + Math.random() * 2) * TILE,
+      }));
+      for (const a of (p.animals || [])) {
+        a.x = a.kind === 'chicken' ? (PASTURE.x + 2 + Math.random() * 3.5) * TILE : (PASTURE.x + 8 + Math.random() * 4) * TILE;
+        a.y = (PASTURE.y + 2 + Math.random() * 3) * TILE;
+      }
+      for (const id of ['suzuran', 'oak', 'captain']) {
+        if (p.npcs?.[id]) {
+          const s0 = CHARACTERS[id].schedule[0];
+          p.npcs[id].x = s0.x * TILE; p.npcs[id].y = s0.y * TILE; p.npcs[id].spot = s0.spot;
+        }
+      }
+      if (p.player) {
+        p.player.x = (BUILDINGS.house.doorX + 0.5) * TILE;
+        p.player.y = (BUILDINGS.house.doorY + 1.2) * TILE;
+      }
+    }
+    if (!p.props || (p.layoutRev || 0) < 2) {
+      const freshLayout = buildValleyLayout();
+      // Preserve player's tilled soils/crops while updating roads/trees/props/decors cleanly!
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          const ot = p.tiles[y]?.[x];
+          if (ot && (ot.soil > 0 || ot.crop)) {
+            freshLayout.tiles[y][x].soil = ot.soil;
+            freshLayout.tiles[y][x].crop = ot.crop;
+            freshLayout.tiles[y][x].fertilized = ot.fertilized;
+            freshLayout.tiles[y][x].emptyTilledDays = ot.emptyTilledDays || 0;
+          }
+        }
+      }
+      p.tiles = freshLayout.tiles;
+      p.trees = freshLayout.trees;
+      p.props = freshLayout.props;
+      p.decors = freshLayout.decors;
+      p.layoutRev = 2;
+      if (p.player && isBlocked(p, Math.floor(p.player.x / TILE), Math.floor(p.player.y / TILE), false)) {
+        p.player.x = (BUILDINGS.house.doorX + 0.5) * TILE;
+        p.player.y = (BUILDINGS.house.doorY + 1.2) * TILE;
+      }
+    }
+    p.version = 6;
     p.mood = typeof p.mood === 'number' ? p.mood : 75;
     p.career = p.career || 'designer';
     p.prologueDone = p.prologueDone !== undefined ? p.prologueDone : true;
@@ -1129,7 +1261,7 @@
   }
 
   function loadGame() {
-    for (const k of [SAVE_KEY, SAVE_BAK_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY]) {
+    for (const k of [SAVE_KEY, SAVE_BAK_KEY, LEGACY_V5_KEY, LEGACY_V4_KEY, LEGACY_V3_KEY]) {
       try {
         const raw = localStorage.getItem(k);
         if (!raw) continue;
@@ -1165,6 +1297,7 @@
     try {
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem(SAVE_BAK_KEY);
+      localStorage.removeItem(LEGACY_V5_KEY);
       localStorage.removeItem(LEGACY_V4_KEY);
       localStorage.removeItem(LEGACY_V3_KEY);
     } catch { /* ignore */ }

@@ -194,18 +194,33 @@
     return frames;
   }
 
-  function buildBridgeTile() {
+  function buildBridgeTile(side = 'mid') {
     const { c, ctx } = makeCanvas(16, 16);
     px(ctx, 0, 0, 16, 16, PAL.water1);
-    px(ctx, 0, 1, 16, 14, PAL.woodDark);
-    for (let x = 0; x < 16; x += 4) {
-      px(ctx, x, 2, 3, 12, PAL.woodLight);
-      px(ctx, x + 2, 2, 1, 12, PAL.woodMid);
-      dot(ctx, x + 1, 4, PAL.woodDark);
-      dot(ctx, x + 1, 11, PAL.woodDark);
+    // Horizontal plank deck spanning North-South across creek
+    px(ctx, 0, 0, 16, 16, PAL.woodDark);
+    for (let y = 0; y < 16; y += 4) {
+      px(ctx, 0, y, 16, 3, (y / 4) % 2 === 0 ? PAL.woodLight : '#be8755');
+      px(ctx, 0, y + 2, 16, 1, PAL.woodMid);
+      dot(ctx, 3, y + 1, PAL.woodDark);
+      dot(ctx, 12, y + 1, PAL.woodDark);
     }
-    px(ctx, 0, 0, 16, 2, PAL.woodMid);
-    px(ctx, 0, 14, 16, 2, PAL.woodMid);
+    // Sturdy vertical side railings on outer left / right bridge columns!
+    if (side === 'left') {
+      px(ctx, 0, 0, 3, 16, PAL.woodDark);
+      px(ctx, 1, 0, 2, 16, PAL.woodMid);
+      px(ctx, 0, 2, 3, 4, PAL.woodLight);
+      px(ctx, 0, 10, 3, 4, PAL.woodLight);
+      px(ctx, 0, 2, 3, 1, '#f2d9ae');
+      px(ctx, 0, 10, 3, 1, '#f2d9ae');
+    } else if (side === 'right') {
+      px(ctx, 13, 0, 3, 16, PAL.woodDark);
+      px(ctx, 13, 0, 2, 16, PAL.woodMid);
+      px(ctx, 13, 2, 3, 4, PAL.woodLight);
+      px(ctx, 13, 10, 3, 4, PAL.woodLight);
+      px(ctx, 13, 2, 3, 1, '#f2d9ae');
+      px(ctx, 13, 10, 3, 1, '#f2d9ae');
+    }
     return c;
   }
 
@@ -359,6 +374,11 @@
     // Hanging porch lantern
     px(ctx, 56, 47, 1, 4, PAL.outline);
     rbox(ctx, 54, 50, 5, 6, nightGlow ? '#ffe680' : '#f7d58b', PAL.outline);
+    // Climbing ivy accent on left timber corner + chimney brick texture
+    px(ctx, 72, 9, 4, 1, PAL.stoneDark);
+    px(ctx, 75, 14, 3, 1, PAL.stoneDark);
+    px(ctx, 14, 48, 3, 12, '#53a656');
+    dot(ctx, 17, 50, '#78cf69'); dot(ctx, 13, 54, '#78cf69'); dot(ctx, 15, 58, '#ff99b0');
     return c;
   }
 
@@ -551,9 +571,13 @@
     }
     px(ctx, 3, 7, 58, 2, 'rgba(255,255,255,0.35)');
 
-    // Wooden signboard
+    // Wooden signboard + festive mini bunting & flower bucket!
     rbox(ctx, 18, 41, 28, 10, PAL.cream, PAL.outline);
     px(ctx, 22, 45, 20, 2, PAL.woodMid);
+    dot(ctx, 20, 43, PAL.gold); dot(ctx, 43, 43, PAL.gold);
+    px(ctx, 54, 44, 6, 8, PAL.woodMid);
+    px(ctx, 53, 40, 8, 5, '#59b559');
+    dot(ctx, 55, 41, '#ff85a2'); dot(ctx, 58, 42, '#ffe36e');
     return c;
   }
 
@@ -1366,19 +1390,26 @@
 
   function buildOrderBoard() {
     const { c, ctx } = makeCanvas(36, 32);
-    // Wooden stand legs
+    // Wooden stand legs with base shoes
     px(ctx, 6, 20, 3, 11, PAL.woodDark);
     px(ctx, 27, 20, 3, 11, PAL.woodDark);
-    // Pitched mini awning roof
+    px(ctx, 4, 29, 7, 2, PAL.woodMid);
+    px(ctx, 25, 29, 7, 2, PAL.woodMid);
+    // Pitched mini awning roof with shingle shadow
     px(ctx, 2, 4, 32, 6, PAL.roofRed);
     px(ctx, 4, 2, 28, 3, PAL.roofRedLight);
+    px(ctx, 3, 8, 30, 1, PAL.roofRedDark);
     px(ctx, 2, 9, 32, 2, PAL.cream);
-    // Cork board
+    // Cork board with subtle wood grain
     rbox(ctx, 4, 11, 28, 14, '#c78c54', PAL.outline);
-    // 3 cute pinned order notes!
-    px(ctx, 6, 13, 6, 8, '#fff9e6'); dot(ctx, 9, 13, '#e4584c');
-    px(ctx, 15, 13, 6, 8, '#ffeef2'); dot(ctx, 18, 13, '#5c96cc');
-    px(ctx, 24, 13, 6, 8, '#eefae6'); dot(ctx, 27, 13, '#f2a13e');
+    px(ctx, 5, 12, 26, 2, '#d9a166');
+    // 3 cute pinned order notes with tiny text lines!
+    px(ctx, 6, 13, 6, 9, '#fff9e6'); dot(ctx, 9, 13, '#e4584c'); px(ctx, 7, 16, 4, 1, '#c9b495'); px(ctx, 7, 18, 3, 1, '#c9b495');
+    px(ctx, 15, 13, 6, 9, '#ffeef2'); dot(ctx, 18, 13, '#5c96cc'); px(ctx, 16, 16, 4, 1, '#d1a8b2'); px(ctx, 16, 18, 3, 1, '#d1a8b2');
+    px(ctx, 24, 13, 6, 9, '#eefae6'); dot(ctx, 27, 13, '#f2a13e'); px(ctx, 25, 16, 4, 1, '#9fc493'); px(ctx, 25, 18, 3, 1, '#9fc493');
+    // Cute tiny hanging lantern on right corner
+    px(ctx, 33, 11, 1, 3, PAL.outline);
+    px(ctx, 32, 13, 3, 4, '#ffd966');
     return autoOutline(c, PAL.outline);
   }
 
@@ -1403,38 +1434,69 @@
   // ---------------- V3 WINDMILL, BASKET, NEST, CART & PORTRAITS ----------------
   function buildWindmillTower() {
     const { c, ctx } = makeCanvas(64, 72);
+    // Tapered cream plaster tower with warm shading
     px(ctx, 16, 46, 32, 24, PAL.cream);
     px(ctx, 18, 30, 28, 18, PAL.cream);
     px(ctx, 20, 18, 24, 14, PAL.cream);
     px(ctx, 40, 46, 8, 24, PAL.creamShade);
     px(ctx, 39, 30, 7, 18, PAL.creamShade);
     px(ctx, 38, 18, 6, 14, PAL.creamShade);
-    px(ctx, 14, 62, 36, 8, PAL.stoneMid);
-    px(ctx, 15, 63, 34, 2, PAL.stoneLight);
+    // Timber horizontal bands & cross-beams!
+    px(ctx, 17, 45, 30, 2, PAL.woodMid);
+    px(ctx, 19, 29, 26, 2, PAL.woodMid);
+    px(ctx, 20, 31, 2, 14, PAL.woodLight);
+    px(ctx, 42, 31, 2, 14, PAL.woodDark);
+    // Rich stone masonry plinth
+    px(ctx, 13, 61, 38, 9, PAL.stoneMid);
+    px(ctx, 14, 62, 36, 2, PAL.stoneLight);
+    px(ctx, 20, 66, 6, 1, PAL.stoneDark);
+    px(ctx, 36, 67, 7, 1, PAL.stoneDark);
+    // Shingled coral cap roof
     px(ctx, 18, 12, 28, 8, PAL.roofRed);
+    px(ctx, 18, 18, 28, 2, PAL.roofRedDark);
     px(ctx, 22, 6, 20, 7, PAL.roofRedLight);
     px(ctx, 28, 2, 8, 5, PAL.roofRedLight);
-    rbox(ctx, 25, 50, 14, 18, PAL.woodMid, PAL.outline);
-    px(ctx, 27, 52, 10, 14, PAL.woodLight);
+    px(ctx, 31, 0, 2, 3, PAL.gold); // golden finial!
+    // Arched wooden door + tiny flower planters!
+    rbox(ctx, 25, 49, 14, 19, PAL.woodMid, PAL.outline);
+    px(ctx, 27, 51, 10, 15, PAL.woodLight);
+    px(ctx, 31, 51, 2, 15, PAL.woodMid);
+    dot(ctx, 34, 59, PAL.gold);
+    px(ctx, 19, 58, 5, 4, PAL.woodMid); dot(ctx, 20, 57, '#59b559'); dot(ctx, 22, 57, '#ff8aa3');
+    px(ctx, 40, 58, 5, 4, PAL.woodMid); dot(ctx, 41, 57, '#59b559'); dot(ctx, 43, 57, '#ffe36e');
+    // Middle window + flower box
     rbox(ctx, 27, 34, 10, 9, '#94d5f0', PAL.outline);
     px(ctx, 31, 35, 1, 7, PAL.cream);
+    px(ctx, 28, 38, 8, 1, PAL.cream);
+    px(ctx, 26, 43, 12, 2, PAL.woodDark);
+    dot(ctx, 28, 42, '#ff85a2'); dot(ctx, 32, 42, '#ffe36e'); dot(ctx, 35, 42, '#59b559');
+    // Upper axle housing
     rbox(ctx, 27, 18, 10, 10, PAL.woodDark, PAL.outline);
     return autoOutline(c, PAL.outline);
   }
 
   function buildWindmillBlades() {
     const { c, ctx } = makeCanvas(64, 64);
-    const arm = (x, y, w, h, clothX, clothY, cw, ch) => {
-      px(ctx, clothX, clothY, cw, ch, '#fff6df');
-      px(ctx, clothX + 1, clothY + 1, Math.max(1, cw - 2), Math.max(1, ch - 2), '#fde8bd');
+    const arm = (x, y, w, h, clothX, clothY, cw, ch, horiz) => {
+      px(ctx, clothX, clothY, cw, ch, '#fff8e6');
+      px(ctx, clothX + 1, clothY + 1, Math.max(1, cw - 2), Math.max(1, ch - 2), '#fae6ba');
+      // Crisp wooden sail lattice bars!
+      if (!horiz) {
+        for (let gy = clothY + 5; gy < clothY + ch; gy += 6) px(ctx, clothX, gy, cw, 1, '#c99362');
+        px(ctx, clothX + 4, clothY, 1, ch, '#d9ab78');
+      } else {
+        for (let gx = clothX + 5; gx < clothX + cw; gx += 6) px(ctx, gx, clothY, 1, ch, '#c99362');
+        px(ctx, clothX, clothY + 4, cw, 1, '#d9ab78');
+      }
       px(ctx, x, y, w, h, PAL.woodDark);
     };
-    arm(31, 4, 2, 28, 33, 5, 8, 22);
-    arm(31, 32, 2, 28, 23, 37, 8, 22);
-    arm(32, 31, 28, 2, 37, 33, 22, 8);
-    arm(4, 31, 28, 2, 5, 23, 22, 8);
-    rbox(ctx, 29, 29, 6, 6, PAL.woodMid, PAL.outline);
-    px(ctx, 31, 31, 2, 2, PAL.gold);
+    arm(31, 4, 2, 28, 33, 5, 9, 22, false);
+    arm(31, 32, 2, 28, 22, 37, 9, 22, false);
+    arm(32, 31, 28, 2, 37, 33, 22, 9, true);
+    arm(4, 31, 28, 2, 5, 22, 22, 9, true);
+    rbox(ctx, 28, 28, 8, 8, PAL.woodMid, PAL.outline);
+    px(ctx, 30, 30, 4, 4, PAL.gold);
+    dot(ctx, 31, 31, '#fff8d4');
     return autoOutline(c, PAL.outline);
   }
 
@@ -1688,6 +1750,58 @@
     return autoOutline(c, PAL.outline);
   }
 
+  function buildBush(hasBerries = false) {
+    const { c, ctx } = makeCanvas(24, 18);
+    const blob = (cx, cy, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); };
+    blob(12, 11, 7, '#3f8a4c'); blob(7, 12, 5, '#3f8a4c'); blob(17, 12, 5, '#3f8a4c');
+    blob(12, 9, 6, '#62bd5c'); blob(7, 10, 4, '#62bd5c'); blob(16, 10, 4, '#62bd5c');
+    blob(10, 7, 3, '#97e374'); blob(15, 8, 2, '#97e374');
+    snapAlpha(c, 128);
+    if (hasBerries) {
+      px(ctx, 8, 9, 2, 2, '#eb586f'); dot(ctx, 8, 9, '#ffd6de');
+      px(ctx, 14, 11, 2, 2, '#eb586f'); dot(ctx, 14, 11, '#ffd6de');
+      dot(ctx, 11, 7, '#ffe36e');
+    }
+    return autoOutline(c, PAL.outline);
+  }
+
+  function buildFlowerPatch(variant = 0) {
+    const { c, ctx } = makeCanvas(16, 16);
+    const cols = [['#ff99b8', '#ffe36e'], ['#fff5c4', '#ffab91'], ['#99d6ff', '#ffffff']][variant % 3];
+    const put = (x, y, col) => { dot(ctx, x, y + 1, '#4ea353'); dot(ctx, x, y, col); dot(ctx, x + 1, y, col); };
+    put(3, 4, cols[0]); put(10, 6, cols[1]); put(6, 11, cols[0]); put(12, 12, cols[1]);
+    return c;
+  }
+
+  function buildSteppingStone() {
+    const { c, ctx } = makeCanvas(16, 16);
+    px(ctx, 3, 5, 10, 7, '#c5cbd4');
+    px(ctx, 4, 4, 8, 9, '#dce1e8');
+    px(ctx, 5, 5, 6, 3, '#eef2f7');
+    px(ctx, 4, 11, 8, 1, '#9fa8b5');
+    return c;
+  }
+
+  function buildWaterLily() {
+    const { c, ctx } = makeCanvas(16, 16);
+    px(ctx, 3, 6, 10, 6, '#3f9c5b');
+    px(ctx, 5, 5, 6, 8, '#5bbf6c');
+    px(ctx, 9, 8, 4, 2, PAL.water1); // cute notch!
+    px(ctx, 5, 6, 3, 3, '#ffb3cb');
+    dot(ctx, 6, 7, '#fff7fa');
+    return c;
+  }
+
+  function buildSignpost() {
+    const { c, ctx } = makeCanvas(20, 22);
+    px(ctx, 9, 9, 2, 11, PAL.woodDark);
+    rbox(ctx, 3, 4, 13, 6, PAL.woodLight, PAL.outline);
+    px(ctx, 15, 5, 2, 4, PAL.woodLight); dot(ctx, 17, 6, PAL.outline);
+    px(ctx, 5, 6, 8, 2, '#f5e1bc');
+    rbox(ctx, 5, 11, 11, 5, PAL.woodMid, PAL.outline);
+    return autoOutline(c, PAL.outline);
+  }
+
   function buildAll() {
     const sprites = {
       grass: buildGrassTiles(),
@@ -1695,7 +1809,15 @@
       soilDry: [],
       soilWet: [],
       water: buildWaterFrames(),
-      bridge: buildBridgeTile(),
+      bridge: buildBridgeTile('mid'),
+      bridgeLeft: buildBridgeTile('left'),
+      bridgeRight: buildBridgeTile('right'),
+      bush: buildBush(false),
+      berryBush: buildBush(true),
+      flowerPatch: [buildFlowerPatch(0), buildFlowerPatch(1), buildFlowerPatch(2)],
+      steppingStone: buildSteppingStone(),
+      waterLily: buildWaterLily(),
+      signpost: buildSignpost(),
       wildGrass: buildWildGrassFrames(),
       fences: [],
       houseDay: buildFarmhouse(false),

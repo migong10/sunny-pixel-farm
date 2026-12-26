@@ -10,7 +10,93 @@
       this.viewW = 800; this.viewH = 600;
       this.time = 0; this.windmillAngle = 0;
       this.hoverTile = null;
+      this.forestRing = this.buildForestRing();
       this.resize();
+    }
+
+    buildForestRing() {
+      const trees = [];
+      const bushes = [];
+      const h = (x, y) => {
+        let n = Math.floor(x * 13 + 7) * 374761393 + Math.floor(y * 17 + 11) * 668265263;
+        n = (n ^ (n >> 13)) * 1274126177;
+        return ((n ^ (n >> 16)) >>> 0) % 1000;
+      };
+      const addTree = (tx, ty, outer = false) => {
+        const seed = h(tx, ty);
+        const jx = ((seed % 70) - 35) / 100;
+        const jy = (((seed >> 4) % 50) - 25) / 100;
+        trees.push({
+          x: tx + jx,
+          y: ty + jy,
+          s: seed % 2,
+          outer,
+        });
+      };
+      const addBush = (tx, ty) => {
+        const seed = h(tx + 31, ty + 19);
+        bushes.push({ x: tx, y: ty, berry: seed % 3 === 0 });
+      };
+
+      // Dense overlapping northern forest wall (leaves windmill sails clear at x=15..20!)
+      for (const rowY of [-4.2, -2.7, -1.3]) {
+        const stag = rowY === -2.7 ? 1.0 : 0;
+        for (let x = -6 + stag; x <= MAP_W + 5; x += 2.15) {
+          addTree(x, rowY, rowY <= -2.7);
+        }
+      }
+      // Curved northern inner canopy flanks framing the clearing naturally
+      for (let x = -1; x <= MAP_W - 1; x += 2.4) {
+        const inWindmillGap = x >= 14.2 && x <= 20.5;
+        const inBuildingBack = (x >= 2.2 && x <= 8.5) || (x >= 23 && x <= 37);
+        if (!inWindmillGap && !inBuildingBack) addTree(x, -0.35, false);
+        if (!inWindmillGap) addBush(x + 0.6, 0.8);
+      }
+
+      // Dense overlapping southern forest wall (frames wildflower picnic meadow!)
+      for (const rowY of [MAP_H - 1.1, MAP_H + 0.3, MAP_H + 1.8, MAP_H + 3.2]) {
+        const stag = rowY === MAP_H + 0.3 || rowY === MAP_H + 3.2 ? 1.05 : 0;
+        for (let x = -6 + stag; x <= MAP_W + 5; x += 2.15) {
+          // Gentle curved alcove around picnic meadow & southern path (x=6..23)
+          if (rowY === MAP_H - 1.1 && x >= 5.5 && x <= 23.5) {
+            if (Math.abs(x - 14.5) > 7.5) addBush(x + 0.5, MAP_H - 1.2);
+            continue;
+          }
+          addTree(x, rowY, rowY >= MAP_H + 1.8);
+        }
+      }
+
+      // Dense overlapping western forest wall (creek flows through overhanging canopy at y=20..24!)
+      for (const colX of [-6.0, -4.3, -2.6, -1.1]) {
+        const stag = colX === -4.3 || colX === -1.1 ? 0.95 : 0;
+        for (let y = -2 + stag; y <= MAP_H + 2; y += 2.1) {
+          // Keep tiny glimpse of river channel open directly under overhanging branches
+          if (colX === -1.1 && y >= 20.3 && y <= 22.8) continue;
+          addTree(colX, y, colX <= -4.3);
+        }
+      }
+      // Curved western inner understory
+      for (let y = 1.5; y <= MAP_H - 2; y += 2.5) {
+        if (y >= 19.5 && y <= 23.8) continue;
+        addBush(-0.2, y);
+      }
+
+      // Dense overlapping eastern forest wall (creek slips into eastern woods at y=20..24!)
+      for (const colX of [MAP_W - 1.1, MAP_W + 0.5, MAP_W + 2.1, MAP_W + 3.8, MAP_W + 5.5]) {
+        const stag = colX === MAP_W + 0.5 || colX === MAP_W + 3.8 ? 0.95 : 0;
+        for (let y = -2 + stag; y <= MAP_H + 2; y += 2.1) {
+          if (colX === MAP_W - 1.1 && y >= 20.2 && y <= 22.8) continue;
+          if (colX === MAP_W - 1.1 && y >= 1 && y <= 8) continue; // breathing room behind barn
+          addTree(colX, y, colX >= MAP_W + 2.1);
+        }
+      }
+      // Curved eastern inner understory
+      for (let y = 1.5; y <= MAP_H - 2; y += 2.5) {
+        if (y >= 19.5 && y <= 23.8) continue;
+        addBush(MAP_W - 0.5, y);
+      }
+
+      return { trees, bushes };
     }
 
     resize() {
@@ -47,9 +133,9 @@
         ty = state.player.y - this.viewH / 2;
       }
       if (worldW <= this.viewW) this.camX = -(this.viewW - worldW) / 2;
-      else this.camX += (Math.max(0, Math.min(worldW - this.viewW, tx)) - this.camX) * Math.min(1, dt * 6);
+      else this.camX += (Math.max(-44, Math.min(worldW - this.viewW + 44, tx)) - this.camX) * Math.min(1, dt * 6);
       if (worldH <= this.viewH) this.camY = -(this.viewH - worldH) / 2;
-      else this.camY += (Math.max(0, Math.min(worldH - this.viewH, ty)) - this.camY) * Math.min(1, dt * 6);
+      else this.camY += (Math.max(-44, Math.min(worldH - this.viewH + 54, ty)) - this.camY) * Math.min(1, dt * 6);
     }
 
     getLightingOverlay(minuteOfDay, weather) {
@@ -74,7 +160,7 @@
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
       ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#539954';
+      ctx.fillStyle = '#4c8f52';
       ctx.fillRect(0, 0, this.cssW, this.cssH);
 
       ctx.save();
@@ -87,14 +173,49 @@
       const workFrame = Math.floor(this.time * 4) % 2;
       const lighting = this.getLightingOverlay(state.minuteOfDay, state.weather);
 
+      // 0. Deep seamless forest ground extending far beyond clearing edges!
+      for (let y = -6; y < MAP_H + 6; y++) {
+        for (let x = -7; x < MAP_W + 7; x++) {
+          if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) continue;
+          ctx.drawImage(sprites.grass[(Math.abs(x * 7 + y * 13) % 3)], x * TILE, y * TILE);
+        }
+      }
+      // Extend creek water channels into western & eastern forest canopy!
+      for (let x = -7; x < 0; x++) {
+        const wy = 21;
+        for (let dy = 0; dy <= 2; dy++) ctx.drawImage(sprites.water[waterFrame], x * TILE, (wy + dy) * TILE);
+      }
+      for (let x = MAP_W; x < MAP_W + 7; x++) {
+        const wy = 21;
+        for (let dy = 0; dy <= 1; dy++) ctx.drawImage(sprites.water[waterFrame], x * TILE, (wy + dy) * TILE);
+      }
+      // Soft dark canopy shade around outer woodland ring (makes the clearing glow warmly!)
+      ctx.fillStyle = 'rgba(26, 62, 34, 0.24)';
+      ctx.fillRect(-7 * TILE, -6 * TILE, (MAP_W + 14) * TILE, 7 * TILE);
+      ctx.fillRect(-7 * TILE, (MAP_H - 0.5) * TILE, (MAP_W + 14) * TILE, 7 * TILE);
+      ctx.fillRect(-7 * TILE, TILE, 7.5 * TILE, (MAP_H - 1.5) * TILE);
+      ctx.fillRect((MAP_W - 0.5) * TILE, TILE, 7.5 * TILE, (MAP_H - 1.5) * TILE);
+
       // 1. TERRAIN
       for (let y = 0; y < MAP_H; y++) {
         for (let x = 0; x < MAP_W; x++) {
           const t = state.tiles[y][x];
           const dx = x * TILE; const dy = y * TILE;
-          if (t.type === 'water') ctx.drawImage(sprites.water[waterFrame], dx, dy);
-          else if (t.type === 'bridge') ctx.drawImage(sprites.bridge, dx, dy);
-          else if (t.type === 'dirt') ctx.drawImage(sprites.dirt[FG.world.getDirtMask(state, x, y)], dx, dy);
+          if (t.type === 'water') {
+            ctx.drawImage(sprites.water[waterFrame], dx, dy);
+            // Soft grassy creek shoreline lips & foam!
+            if (state.tiles[y - 1]?.[x]?.type !== 'water' && state.tiles[y - 1]?.[x]?.type !== 'bridge') {
+              ctx.fillStyle = '#5da657'; ctx.fillRect(dx, dy, TILE, 2);
+              ctx.fillStyle = 'rgba(217, 246, 255, 0.72)'; ctx.fillRect(dx + 1, dy + 2, TILE - 2, 1);
+            }
+            if (state.tiles[y + 1]?.[x]?.type !== 'water' && state.tiles[y + 1]?.[x]?.type !== 'bridge') {
+              ctx.fillStyle = '#4f9451'; ctx.fillRect(dx, dy + TILE - 2, TILE, 2);
+            }
+          } else if (t.type === 'bridge') {
+            const leftW = state.tiles[y]?.[x - 1]?.type !== 'bridge';
+            const rightW = state.tiles[y]?.[x + 1]?.type !== 'bridge';
+            ctx.drawImage(leftW ? sprites.bridgeLeft : rightW ? sprites.bridgeRight : sprites.bridge, dx, dy);
+          } else if (t.type === 'dirt') ctx.drawImage(sprites.dirt[FG.world.getDirtMask(state, x, y)], dx, dy);
           else {
             ctx.drawImage(sprites.grass[t.variant], dx, dy);
             if (t.soil > 0) ctx.drawImage((t.soil === 2 ? sprites.soilWet : sprites.soilDry)[FG.world.getSoilMask(state, x, y)], dx, dy);
@@ -106,8 +227,16 @@
         }
       }
 
+      // Ground-layer scenery props (stepping stones, wildflower clusters, floating water lilies)
+      for (const pr of (state.props || [])) {
+        const px = pr.x * TILE; const py = pr.y * TILE;
+        if (pr.kind === 'steppingStone') ctx.drawImage(sprites.steppingStone, px, py);
+        else if (pr.kind === 'flowerPatch') ctx.drawImage(sprites.flowerPatch[(pr.v || 0) % 3], px, py);
+        else if (pr.kind === 'waterLily') ctx.drawImage(sprites.waterLily, px, Math.round(py + Math.sin(this.time * 2 + pr.x) * 0.8));
+      }
+
       ctx.fillStyle = (SEASONS[state.seasonIdx] || SEASONS[0]).tint;
-      ctx.fillRect(0, 0, MAP_W * TILE, MAP_H * TILE);
+      ctx.fillRect(-7 * TILE, -6 * TILE, (MAP_W + 14) * TILE, (MAP_H + 12) * TILE);
 
       // Creek glowing fishing bubbles & bobbing drift bottles!
       for (const ck of state.creekSpots) {
@@ -608,6 +737,48 @@
         },
       });
 
+      // Environmental Y-sorted props (lush bushes, berry shrubs, crossroads signpost)
+      for (const pr of (state.props || [])) {
+        if (pr.kind !== 'bush' && pr.kind !== 'berryBush' && pr.kind !== 'signpost') continue;
+        drawables.push({
+          sortY: (pr.y + 1) * TILE - 1,
+          draw: () => {
+            const px = pr.x * TILE; const py = pr.y * TILE;
+            if (pr.kind === 'signpost') {
+              this.drawShadow(ctx, px + 8, py + 14, 6, 2);
+              ctx.drawImage(sprites.signpost, px - 2, py - 6);
+            } else {
+              this.drawShadow(ctx, px + 8, py + 13, 9, 3);
+              ctx.drawImage(pr.kind === 'berryBush' ? sprites.berryBush : sprites.bush, px - 4, py - 2);
+            }
+          },
+        });
+      }
+
+      // Surrounding deep forest ring trees & understory bushes (all 4 sides!)
+      const forestSeasonIdx = (tIdx) => (state.seasonIdx === 3 ? 3 : state.seasonIdx === 2 ? 2 : tIdx);
+      for (const fb of this.forestRing.bushes) {
+        drawables.push({
+          sortY: (fb.y + 1) * TILE - 1,
+          draw: () => {
+            const px = fb.x * TILE; const py = fb.y * TILE;
+            this.drawShadow(ctx, px + 8, py + 13, 9, 3);
+            ctx.drawImage(fb.berry ? sprites.berryBush : sprites.bush, px - 4, py - 2);
+          },
+        });
+      }
+      for (const ft of this.forestRing.trees) {
+        drawables.push({
+          sortY: (ft.y + 3) * TILE - 2,
+          draw: () => {
+            const bx = ft.x * TILE; const by = ft.y * TILE - 8;
+            const sway = Math.sin(this.time * 1.15 + ft.x * 0.7) * (state.weather === 'breeze' ? 1.0 : 0.35);
+            this.drawShadow(ctx, bx + 24, by + 52, 17, 5);
+            ctx.drawImage(sprites.trees[forestSeasonIdx(ft.s)], Math.round(bx + sway * 0.35), by);
+          },
+        });
+      }
+
       drawables.sort((a, b) => a.sortY - b.sortY);
       for (const d of drawables) d.draw();
 
@@ -616,7 +787,7 @@
         const cols = ['#ff8599', '#ffe066', '#82d9ff', '#9be884'];
         for (let i = 0; i < 10; i++) {
           ctx.fillStyle = cols[i % 4];
-          ctx.fillRect((10 + i * 1.1) * TILE, 7.6 * TILE + Math.sin(i * 0.7) * 3, 5, 4);
+          ctx.fillRect((13.2 + i * 1.05) * TILE, 8.2 * TILE + Math.sin(i * 0.7) * 3, 5, 4);
         }
       }
 
@@ -666,7 +837,7 @@
       // 5. LIGHTING & WARM NIGHT LAMPS
       if (lighting.color && lighting.alpha > 0) {
         ctx.save(); ctx.globalAlpha = lighting.alpha; ctx.fillStyle = lighting.color;
-        ctx.fillRect(0, 0, MAP_W * TILE, MAP_H * TILE); ctx.restore();
+        ctx.fillRect(-7 * TILE, -6 * TILE, (MAP_W + 14) * TILE, (MAP_H + 12) * TILE); ctx.restore();
       }
       if (lighting.isNight) {
         const glow = (gx, gy, r, inner = 'rgba(255, 224, 130, 0.36)', outer = 'rgba(255, 200, 90, 0)') => {
